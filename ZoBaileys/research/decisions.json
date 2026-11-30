@@ -1,0 +1,323 @@
+{
+  "generated_at": "2026-11-29T16:15:00Z",
+  "weights": {
+    "correctness": 25,
+    "reliability": 20,
+    "security": 20,
+    "maintainability": 12,
+    "performance": 10,
+    "api_quality": 8,
+    "testability": 5
+  },
+  "clusters": [
+    {
+      "cluster_id": "CL-TRANSPORT-LIFECYCLE",
+      "feature_ids": [
+        "TRN-WS-CORE",
+        "TRN-WS-NON101-ABORT",
+        "TRN-LIFECYCLE-FSM",
+        "TRN-TX-RELEASE-ON-CLOSE"
+      ],
+      "candidates": [
+        {
+          "source_id": "U01+U02+ZoBaileys-FSM",
+          "gate_pass": true,
+          "gate_notes": "MIT; preserves Noise/Signal; adds deterministic LifecycleStateMachine + PR #2911/#2922 fixes",
+          "ratings": {
+            "correctness": 5,
+            "reliability": 4.5,
+            "security": 5,
+            "maintainability": 4.5,
+            "performance": 4.5,
+            "api_quality": 4.5,
+            "testability": 5
+          },
+          "provisional": false,
+          "weighted_score": 95.0
+        },
+        {
+          "source_id": "F05-WsTransport",
+          "gate_pass": false,
+          "gate_notes": "GATE FAIL: AGPL-3.0-only license incompatible with MIT ZoBaileys",
+          "ratings": {
+            "correctness": 4,
+            "reliability": 4,
+            "security": 4,
+            "maintainability": 4,
+            "performance": null,
+            "api_quality": 4,
+            "testability": 4
+          },
+          "provisional": true,
+          "weighted_score": 72.0
+        },
+        {
+          "source_id": "F02-watchdog",
+          "gate_pass": false,
+          "gate_notes": "GATE FAIL: GPL-3.0-or-later incompatible; compiled JS only",
+          "ratings": {
+            "correctness": 3,
+            "reliability": 3,
+            "security": 3,
+            "maintainability": 2,
+            "performance": null,
+            "api_quality": 3,
+            "testability": 2
+          },
+          "provisional": true,
+          "weighted_score": 50.6
+        }
+      ],
+      "selected": "U01+U02+ZoBaileys-FSM",
+      "strategy": "independent-implementation + selective-port (U02 #2911, #2922)",
+      "rationale": "Preserves proven U01 Noise/WS framing while isolating explicit backoff/cancellation/shutdown state machine in src/Extensions/session/lifecycle.ts."
+    },
+    {
+      "cluster_id": "CL-AUTH-STORAGE",
+      "feature_ids": [
+        "AUTH-PAIRING-CREDS",
+        "AUTH-STORAGE-CONTRACT",
+        "AUTH-PROTO-POLLUTION-GUARD"
+      ],
+      "candidates": [
+        {
+          "source_id": "U01+F08+ZoBaileys-Storage",
+          "gate_pass": true,
+          "gate_notes": "MIT; F08 Object.create(null) prototype-pollution guard + clean AuthStorageAdapter with Memory & AtomicFile adapters",
+          "ratings": {
+            "correctness": 5,
+            "reliability": 5,
+            "security": 5,
+            "maintainability": 5,
+            "performance": 4.5,
+            "api_quality": 5,
+            "testability": 5
+          },
+          "provisional": false,
+          "weighted_score": 99.0
+        },
+        {
+          "source_id": "F03-sqlite-singlefile",
+          "gate_pass": true,
+          "gate_notes": "MIT compiled JS only; no transactional rollback contract or encryption hook; adds DB assumption",
+          "ratings": {
+            "correctness": 3.5,
+            "reliability": 3,
+            "security": 3,
+            "maintainability": 2,
+            "performance": null,
+            "api_quality": 3,
+            "testability": 1
+          },
+          "provisional": true,
+          "weighted_score": 52.1
+        },
+        {
+          "source_id": "F06-auth-adapter",
+          "gate_pass": false,
+          "gate_notes": "GATE FAIL: Declared GitHub repo 404 (provenance gap), compiled JS only",
+          "ratings": {
+            "correctness": 4,
+            "reliability": 3,
+            "security": 3.5,
+            "maintainability": 2,
+            "performance": null,
+            "api_quality": 4,
+            "testability": 1
+          },
+          "provisional": true,
+          "weighted_score": 58.2
+        }
+      ],
+      "selected": "U01+F08+ZoBaileys-Storage",
+      "strategy": "selective-port (F08) + independent-implementation (AuthStorageAdapter)",
+      "rationale": "Zero extra mandatory database dependencies; atomic temp+rename writes (0o600), rollback transactions, optional AES-256-GCM caller key hook, and reusable contract tests."
+    },
+    {
+      "cluster_id": "CL-RICH-INTERACTIVE",
+      "feature_ids": [
+        "RICH-NATIVE-FLOW-BUTTONS",
+        "RICH-CAROUSEL",
+        "RICH-ALBUM-CONTAINER",
+        "RICH-AI-RICH-RESPONSE",
+        "RICH-SEMANTIC-FALLBACK"
+      ],
+      "candidates": [
+        {
+          "source_id": "F04+ZoBaileys-Builders",
+          "gate_pass": true,
+          "gate_notes": "MIT F04 directly on U01 bb0a87e with 577-line unit tests + ZoBaileys strict validation, WAProto round-trip checks & pre-send semantic text fallback",
+          "ratings": {
+            "correctness": 4.5,
+            "reliability": 4.5,
+            "security": 5,
+            "maintainability": 5,
+            "performance": 4.5,
+            "api_quality": 5,
+            "testability": 5
+          },
+          "provisional": false,
+          "weighted_score": 94.5
+        },
+        {
+          "source_id": "F01-Builders",
+          "gate_pass": false,
+          "gate_notes": "GATE FAIL: GPL-3.0 license + plain JS + unbounded fetchBuffer(url)",
+          "ratings": {
+            "correctness": 3.5,
+            "reliability": 3,
+            "security": 2,
+            "maintainability": 2.5,
+            "performance": null,
+            "api_quality": 3.5,
+            "testability": 1
+          },
+          "provisional": true,
+          "weighted_score": 50.1
+        },
+        {
+          "source_id": "F03-rich-message-utils",
+          "gate_pass": false,
+          "gate_notes": "GATE FAIL: Hardcodes fake botMetadata.verificationMetadata.proofs; compiled JS only",
+          "ratings": {
+            "correctness": 2.5,
+            "reliability": 3,
+            "security": 1,
+            "maintainability": 2,
+            "performance": null,
+            "api_quality": 3,
+            "testability": 1
+          },
+          "provisional": true,
+          "weighted_score": 39.1
+        },
+        {
+          "source_id": "F07-Builders",
+          "gate_pass": false,
+          "gate_notes": "GATE FAIL: Source F07 is QUARANTINED (hidden newsletter auto-follow & WASM)",
+          "ratings": {
+            "correctness": 3,
+            "reliability": 3,
+            "security": 0,
+            "maintainability": 2,
+            "performance": null,
+            "api_quality": 3,
+            "testability": 1
+          },
+          "provisional": true,
+          "weighted_score": 37.6
+        }
+      ],
+      "selected": "F04+ZoBaileys-Builders",
+      "strategy": "combine-complementary + independent-implementation",
+      "rationale": "F04 provides clean MIT native-flow/carousel/<biz> structures verified against U01 WAProto; ZoBaileys wraps them in pure deterministic builders with strict size/depth/URL bounds, round-trip validation, and pre-send semantic text fallback."
+    },
+    {
+      "cluster_id": "CL-MEDIA-SSRF-SAFETY",
+      "feature_ids": [
+        "MED-CORE-CRYPT-STREAM",
+        "MED-EXECFILE-REDOS-HARDENING",
+        "MED-SSRF-BOUNDED-FETCH",
+        "MED-AUDIO-NORM-WAVEFORM"
+      ],
+      "candidates": [
+        {
+          "source_id": "U01+F08+F04+ZoBaileys-Media",
+          "gate_pass": true,
+          "gate_notes": "MIT; F08 execFile + ReDoS fix; F04 optional normalizeAudio; ZoBaileys SSRF DNS/IP/redirect/maxBytes/temp-cleanup guard",
+          "ratings": {
+            "correctness": 5,
+            "reliability": 5,
+            "security": 5,
+            "maintainability": 4.5,
+            "performance": 4.5,
+            "api_quality": 4.5,
+            "testability": 5
+          },
+          "provisional": false,
+          "weighted_score": 97.0
+        },
+        {
+          "source_id": "F01-fetchBuffer",
+          "gate_pass": false,
+          "gate_notes": "GATE FAIL: GPL-3.0 + unvalidated fetch(url) SSRF/OOM risk",
+          "ratings": {
+            "correctness": 2,
+            "reliability": 2,
+            "security": 1,
+            "maintainability": 3,
+            "performance": null,
+            "api_quality": 2.5,
+            "testability": 1
+          },
+          "provisional": true,
+          "weighted_score": 34.2
+        }
+      ],
+      "selected": "U01+F08+F04+ZoBaileys-Media",
+      "strategy": "upstream + selective-port (F08, F04) + independent-implementation (SSRF guard)",
+      "rationale": "Eliminates shell-exec and ReDoS in core media utils while adding comprehensive SSRF, byte-cap, timeout, and temp-cleanup protections."
+    },
+    {
+      "cluster_id": "CL-NEWSLETTER-AND-VOIP",
+      "feature_ids": [
+        "CH-NEWSLETTER-EXPLICIT",
+        "CALL-SIGNALING-SAFE",
+        "REJ-ABUSE-WASM-VOIP"
+      ],
+      "candidates": [
+        {
+          "source_id": "U01+ZoBaileys-ExplicitOnly",
+          "gate_pass": true,
+          "gate_notes": "MIT; strictly caller-explicit channel/newsletter helpers + safe call signaling parser; zero auto-follow, zero unreviewed WASM",
+          "ratings": {
+            "correctness": 5,
+            "reliability": 4.5,
+            "security": 5,
+            "maintainability": 5,
+            "performance": 4.5,
+            "api_quality": 4.5,
+            "testability": 5
+          },
+          "provisional": false,
+          "weighted_score": 96.2
+        },
+        {
+          "source_id": "F07-newsletter-voip",
+          "gate_pass": false,
+          "gate_notes": "GATE FAIL: QUARANTINED \u2014 hidden auto-follow to 120363400612665352@newsletter + unreviewed whatsapp.wasm + vm.runInContext",
+          "ratings": {
+            "correctness": 2,
+            "reliability": 2,
+            "security": 0,
+            "maintainability": 1,
+            "performance": null,
+            "api_quality": 2,
+            "testability": 0
+          },
+          "provisional": true,
+          "weighted_score": 23.6
+        },
+        {
+          "source_id": "F02-voip",
+          "gate_pass": false,
+          "gate_notes": "GATE FAIL: GPL-3.0 + QUARANTINED whatsapp.wasm + eval(code)",
+          "ratings": {
+            "correctness": 2,
+            "reliability": 2,
+            "security": 0,
+            "maintainability": 1,
+            "performance": null,
+            "api_quality": 2,
+            "testability": 1
+          },
+          "provisional": true,
+          "weighted_score": 24.6
+        }
+      ],
+      "selected": "U01+ZoBaileys-ExplicitOnly",
+      "strategy": "independent-implementation (explicit helpers) + reject (F02/F07 VoIP & auto-follow)",
+      "rationale": "Only explicit caller-authorized signaling/channel helpers pass security and provenance gates."
+    }
+  ]
+}

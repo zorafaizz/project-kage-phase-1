@@ -1,0 +1,401 @@
+{
+  "generatedAt": "2026-11-29T17:48:00Z",
+  "comparisons": [
+    {
+      "scenarioId": "MSG-TEXT-001",
+      "mode": "mock",
+      "results": [
+        {
+          "schemaVersion": 1,
+          "runId": "run-0ef2b207-532",
+          "caseId": "MSG-TEXT-001",
+          "mode": "mock",
+          "engineRole": "candidate",
+          "status": "SUCCEEDED",
+          "build": {
+            "engine": "candidate",
+            "commit": "phase1-dev",
+            "digest": "a0091ab6aa9543b6b2b151d3210ada88b33074582228f40e6a8610d7528da4d6"
+          },
+          "workerPid": 223715,
+          "latencyMs": 181.896,
+          "wireBytes": 55,
+          "assertions": [
+            {
+              "id": "worker_isolated_pid",
+              "status": "PASS",
+              "detail": "pid=223715"
+            },
+            {
+              "id": "build_digest_verified",
+              "status": "PASS",
+              "detail": "a0091ab6aa9543b6"
+            },
+            {
+              "id": "exact_normalized_payload",
+              "status": "PASS",
+              "detail": "55B"
+            },
+            {
+              "id": "no_duplicate_dispatch",
+              "status": "PASS"
+            }
+          ],
+          "evidenceRefs": [
+            "ev-run-0ef2b207-532"
+          ],
+          "limitations": [
+            "Mock/offline child-worker execution; no live WhatsApp server verification"
+          ]
+        },
+        {
+          "schemaVersion": 1,
+          "runId": "run-ddc4a6b4-38f",
+          "caseId": "MSG-TEXT-001",
+          "mode": "mock",
+          "engineRole": "stable",
+          "status": "SUCCEEDED",
+          "build": {
+            "engine": "stable",
+            "commit": "fef7fa628afd156111dfc9e6b73ea64e4c031dc8",
+            "digest": "475bc3df4320b330fb0470fd326e8cf6bd1487ab5a7724a82b3a0c50d7a8a8a4"
+          },
+          "workerPid": 223723,
+          "latencyMs": 203.447,
+          "wireBytes": 55,
+          "assertions": [
+            {
+              "id": "worker_isolated_pid",
+              "status": "PASS",
+              "detail": "pid=223723"
+            },
+            {
+              "id": "build_digest_verified",
+              "status": "PASS",
+              "detail": "475bc3df4320b330"
+            },
+            {
+              "id": "exact_normalized_payload",
+              "status": "PASS",
+              "detail": "55B"
+            },
+            {
+              "id": "no_duplicate_dispatch",
+              "status": "PASS"
+            }
+          ],
+          "evidenceRefs": [
+            "ev-run-ddc4a6b4-38f"
+          ],
+          "limitations": [
+            "Mock/offline child-worker execution; no live WhatsApp server verification"
+          ]
+        },
+        {
+          "schemaVersion": 1,
+          "runId": "run-60ae3864-b29",
+          "caseId": "MSG-TEXT-001",
+          "mode": "mock",
+          "engineRole": "upstream",
+          "status": "SUCCEEDED",
+          "build": {
+            "engine": "upstream",
+            "commit": "bb0a87e0326ca8f882fe716c7ee42da362f73fc0",
+            "digest": "c420cc861fac20a52a727658d3c01b9e0e3491be5051dfa8c0028a688f1259b5"
+          },
+          "workerPid": 223731,
+          "latencyMs": 214.44,
+          "wireBytes": 94,
+          "assertions": [
+            {
+              "id": "worker_isolated_pid",
+              "status": "PASS",
+              "detail": "pid=223731"
+            },
+            {
+              "id": "build_digest_verified",
+              "status": "PASS",
+              "detail": "c420cc861fac20a5"
+            },
+            {
+              "id": "exact_normalized_payload",
+              "status": "PASS",
+              "detail": "94B"
+            }
+          ],
+          "evidenceRefs": [
+            "ev-run-60ae3864-b29"
+          ],
+          "limitations": [
+            "Mock/offline child-worker execution; no live WhatsApp server verification"
+          ]
+        }
+      ],
+      "uniqueWorkerPids": 3
+    },
+    {
+      "scenarioId": "RICH-NF-001",
+      "mode": "mock",
+      "results": [
+        {
+          "schemaVersion": 1,
+          "runId": "run-1a347c94-225",
+          "caseId": "RICH-NF-001",
+          "mode": "mock",
+          "engineRole": "candidate",
+          "status": "SUCCEEDED",
+          "build": {
+            "engine": "candidate",
+            "commit": "phase1-dev",
+            "digest": "a0091ab6aa9543b6b2b151d3210ada88b33074582228f40e6a8610d7528da4d6"
+          },
+          "workerPid": 223746,
+          "latencyMs": 229.666,
+          "wireBytes": 104,
+          "assertions": [
+            {
+              "id": "worker_isolated_pid",
+              "status": "PASS",
+              "detail": "pid=223746"
+            },
+            {
+              "id": "build_digest_verified",
+              "status": "PASS",
+              "detail": "a0091ab6aa9543b6"
+            },
+            {
+              "id": "protobuf_roundtrip_valid",
+              "status": "PASS",
+              "detail": "104B"
+            },
+            {
+              "id": "opt_in_enforced",
+              "status": "PASS"
+            }
+          ],
+          "evidenceRefs": [
+            "ev-run-1a347c94-225"
+          ],
+          "limitations": [
+            "Mock/offline child-worker execution; no live WhatsApp server verification"
+          ]
+        },
+        {
+          "schemaVersion": 1,
+          "runId": "run-8cc567e5-5be",
+          "caseId": "RICH-NF-001",
+          "mode": "mock",
+          "engineRole": "stable",
+          "status": "SUCCEEDED",
+          "build": {
+            "engine": "stable",
+            "commit": "fef7fa628afd156111dfc9e6b73ea64e4c031dc8",
+            "digest": "475bc3df4320b330fb0470fd326e8cf6bd1487ab5a7724a82b3a0c50d7a8a8a4"
+          },
+          "workerPid": 223754,
+          "latencyMs": 207.9,
+          "wireBytes": 104,
+          "assertions": [
+            {
+              "id": "worker_isolated_pid",
+              "status": "PASS",
+              "detail": "pid=223754"
+            },
+            {
+              "id": "build_digest_verified",
+              "status": "PASS",
+              "detail": "475bc3df4320b330"
+            },
+            {
+              "id": "protobuf_roundtrip_valid",
+              "status": "PASS",
+              "detail": "104B"
+            },
+            {
+              "id": "opt_in_enforced",
+              "status": "PASS"
+            }
+          ],
+          "evidenceRefs": [
+            "ev-run-8cc567e5-5be"
+          ],
+          "limitations": [
+            "Mock/offline child-worker execution; no live WhatsApp server verification"
+          ]
+        },
+        {
+          "schemaVersion": 1,
+          "runId": "run-89e6ad27-717",
+          "caseId": "RICH-NF-001",
+          "mode": "mock",
+          "engineRole": "upstream",
+          "status": "SUCCEEDED",
+          "build": {
+            "engine": "upstream",
+            "commit": "bb0a87e0326ca8f882fe716c7ee42da362f73fc0",
+            "digest": "c420cc861fac20a52a727658d3c01b9e0e3491be5051dfa8c0028a688f1259b5"
+          },
+          "workerPid": 223762,
+          "latencyMs": 167.882,
+          "wireBytes": 0,
+          "assertions": [
+            {
+              "id": "worker_isolated_pid",
+              "status": "PASS",
+              "detail": "pid=223762"
+            },
+            {
+              "id": "build_digest_verified",
+              "status": "PASS",
+              "detail": "c420cc861fac20a5"
+            },
+            {
+              "id": "opt_in_enforced",
+              "status": "PASS",
+              "detail": "upstream-has-no-extension-builder"
+            }
+          ],
+          "evidenceRefs": [
+            "ev-run-89e6ad27-717"
+          ],
+          "limitations": [
+            "Mock/offline child-worker execution; no live WhatsApp server verification"
+          ]
+        }
+      ],
+      "uniqueWorkerPids": 3
+    },
+    {
+      "scenarioId": "MSG-POLL-001",
+      "mode": "mock",
+      "results": [
+        {
+          "schemaVersion": 1,
+          "runId": "run-89719081-9a3",
+          "caseId": "MSG-POLL-001",
+          "mode": "mock",
+          "engineRole": "candidate",
+          "status": "SUCCEEDED",
+          "build": {
+            "engine": "candidate",
+            "commit": "phase1-dev",
+            "digest": "a0091ab6aa9543b6b2b151d3210ada88b33074582228f40e6a8610d7528da4d6"
+          },
+          "workerPid": 223777,
+          "latencyMs": 213.944,
+          "wireBytes": 83,
+          "assertions": [
+            {
+              "id": "worker_isolated_pid",
+              "status": "PASS",
+              "detail": "pid=223777"
+            },
+            {
+              "id": "build_digest_verified",
+              "status": "PASS",
+              "detail": "a0091ab6aa9543b6"
+            },
+            {
+              "id": "poll_enc_key_generated",
+              "status": "PASS"
+            },
+            {
+              "id": "protobuf_roundtrip_valid",
+              "status": "PASS",
+              "detail": "83B"
+            }
+          ],
+          "evidenceRefs": [
+            "ev-run-89719081-9a3"
+          ],
+          "limitations": [
+            "Mock/offline child-worker execution; no live WhatsApp server verification"
+          ]
+        },
+        {
+          "schemaVersion": 1,
+          "runId": "run-cf7f16b1-90c",
+          "caseId": "MSG-POLL-001",
+          "mode": "mock",
+          "engineRole": "stable",
+          "status": "SUCCEEDED",
+          "build": {
+            "engine": "stable",
+            "commit": "fef7fa628afd156111dfc9e6b73ea64e4c031dc8",
+            "digest": "475bc3df4320b330fb0470fd326e8cf6bd1487ab5a7724a82b3a0c50d7a8a8a4"
+          },
+          "workerPid": 223785,
+          "latencyMs": 188.603,
+          "wireBytes": 83,
+          "assertions": [
+            {
+              "id": "worker_isolated_pid",
+              "status": "PASS",
+              "detail": "pid=223785"
+            },
+            {
+              "id": "build_digest_verified",
+              "status": "PASS",
+              "detail": "475bc3df4320b330"
+            },
+            {
+              "id": "poll_enc_key_generated",
+              "status": "PASS"
+            },
+            {
+              "id": "protobuf_roundtrip_valid",
+              "status": "PASS",
+              "detail": "83B"
+            }
+          ],
+          "evidenceRefs": [
+            "ev-run-cf7f16b1-90c"
+          ],
+          "limitations": [
+            "Mock/offline child-worker execution; no live WhatsApp server verification"
+          ]
+        },
+        {
+          "schemaVersion": 1,
+          "runId": "run-72c717ef-82a",
+          "caseId": "MSG-POLL-001",
+          "mode": "mock",
+          "engineRole": "upstream",
+          "status": "SUCCEEDED",
+          "build": {
+            "engine": "upstream",
+            "commit": "bb0a87e0326ca8f882fe716c7ee42da362f73fc0",
+            "digest": "c420cc861fac20a52a727658d3c01b9e0e3491be5051dfa8c0028a688f1259b5"
+          },
+          "workerPid": 223793,
+          "latencyMs": 192.199,
+          "wireBytes": 86,
+          "assertions": [
+            {
+              "id": "worker_isolated_pid",
+              "status": "PASS",
+              "detail": "pid=223793"
+            },
+            {
+              "id": "build_digest_verified",
+              "status": "PASS",
+              "detail": "c420cc861fac20a5"
+            },
+            {
+              "id": "protobuf_roundtrip_valid",
+              "status": "PASS",
+              "detail": "86B"
+            }
+          ],
+          "evidenceRefs": [
+            "ev-run-72c717ef-82a"
+          ],
+          "limitations": [
+            "Mock/offline child-worker execution; no live WhatsApp server verification"
+          ]
+        }
+      ],
+      "uniqueWorkerPids": 3
+    }
+  ]
+}

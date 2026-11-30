@@ -1,0 +1,31 @@
+{
+  "name": "kage-lab",
+  "version": "0.1.0",
+  "description": "KageLab deterministic verification orchestrator, policy engine, multi-process worker runner, CLI and MCP adapter",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "kagelab": "./dist/cli/index.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "kagelab": "node dist/cli/index.js",
+    "profile": "node dist/benchmarks/profile.js"
+  },
+  "dependencies": {
+    "commander": "13.1.0",
+    "zod": "3.24.2"
+  },
+  "devDependencies": {
+    "@types/node": "24.12.2",
+    "typescript": "5.8.3",
+    "vitest": "3.2.4"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  }
+}

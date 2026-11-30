@@ -1,0 +1,61 @@
+{
+  "schema_version": "1.0.0",
+  "generated_at": "2026-11-29T17:30:00Z",
+  "project": "Project KAGE — Phase 1",
+  "baseline_repo": "/root/projects/whatsapp/Project-KAGE-Phase-1/ZoBaileys",
+  "git": {
+    "branch": "main",
+    "head_sha": "fef7fa628afd156111dfc9e6b73ea64e4c031dc8",
+    "tag": "phase0-baseline-fef7fa6",
+    "working_tree_clean": true,
+    "upstream_reference": "WhiskeySockets/Baileys@bb0a87e0326ca8f882fe716c7ee42da362f73fc0",
+    "checkpoints": {
+      "W0": "b334086",
+      "W1": "7ac8523",
+      "W2": "775f344",
+      "W3": "e282f44",
+      "W4": "c39c23f",
+      "W5": "1983e5b",
+      "W6": "8d5aacc",
+      "W7": "fef7fa6"
+    }
+  },
+  "package": {
+    "name": "zobaileys",
+    "version": "0.0.0-dev.0",
+    "private": true,
+    "module_type": "module",
+    "declared_license": "MIT",
+    "upstream_declared_dep_gpl": "libsignal@^6.0.0 (GPL-3.0)"
+  },
+  "digests": {
+    "package_lock_json_sha256": "80190d437a684eba044bb36efe70d90b24da7a0eb5537234a1eedf2436865022",
+    "waproto_proto_sha256": "4bab5324186daf8de5ab592548ee80dfc753651667fa9411e0666837f90e4c8d",
+    "waproto_index_js_sha256": "87c18c860e17ec66ecd5e1e5d4cf95a901bc4968d3318ad9238a66e20eee1684",
+    "waproto_index_dts_sha256": "30c550766e030bb4c7a2e2eab03e91e23e6710e70a178ea31701ebcfe7d1bc30",
+    "stable_tarball_path": "/root/projects/whatsapp/Project-KAGE-Phase-1/artifacts/zobaileys-stable-0.0.0-dev.0.tgz",
+    "stable_tarball_sha256": "475bc3df4320b330fb0470fd326e8cf6bd1487ab5a7724a82b3a0c50d7a8a8a4",
+    "stable_tarball_files": 486,
+    "stable_tarball_packed_size": "1.0 MB",
+    "stable_tarball_unpacked_size": "8.7 MB"
+  },
+  "toolchain": {
+    "os": "Linux upcloudau 6.8.0-149-generic x86_64",
+    "node": "v24.22.3",
+    "npm": "11.19.1",
+    "builtin_node_sqlite": true,
+    "sqlite3_cli_binary": false,
+    "execution_uid": 0,
+    "execution_user": "root"
+  },
+  "revalidation_summary": {
+    "tsc_no_emit": "PASSED (rc=0)",
+    "npm_run_build": "PASSED (rc=0)",
+    "npm_test": "PASSED (38/38 suites, 447/447 tests, 15.781s)",
+    "eslint_extensions": "FAILED_CONFIG (rc=2: src/Extensions matched ESLint ignore list)",
+    "relocated_scripts_defect": "FAILED (schema-diff.mjs, api-diff.mjs, generate-readiness.mjs rc=1 due to hardcoded /root/projects/whatsapp/ZoBaileys; benchmark.mjs spawnSync ENOENT returned 2.25ms fake cold import)",
+    "npm_audit_total": 27,
+    "npm_audit_breakdown": { "critical": 0, "high": 7, "moderate": 20, "low": 0, "info": 0 },
+    "live_execution": "DISABLED / BLOCKED_LIVE"
+  }
+}

@@ -1,0 +1,98 @@
+{
+  "generatedAt": "2026-11-29T17:47:00Z",
+  "regressionTrigger": ">10% reproducible median latency or heap degradation investigated",
+  "environment": {
+    "node": "v24.22.3",
+    "os": "Linux 6.8.0-149-generic x64",
+    "cpus": 4
+  },
+  "coldImport": {
+    "stable_0_0_0_dev_0": {
+      "medianMs": 214.5,
+      "p95Ms": 222.9
+    },
+    "candidate_0_0_0_dev_1": {
+      "medianMs": 223.05,
+      "p95Ms": 230.6
+    }
+  },
+  "stable_0_0_0_dev_0": [
+    {
+      "name": "upstream.U01.generateWAMessageContent(text)",
+      "warmup": 50,
+      "iterations": 500,
+      "medianMs": 0.0046,
+      "p95Ms": 0.0087,
+      "opsPerSec": 172411,
+      "heapDeltaKb": 1639.4
+    },
+    {
+      "name": "buildNativeFlowButtonsMessage(3 btns)",
+      "warmup": 50,
+      "iterations": 500,
+      "medianMs": 0.0103,
+      "p95Ms": 0.0222,
+      "opsPerSec": 82317,
+      "heapDeltaKb": 4342.5
+    },
+    {
+      "name": "WAProto.Message.encode+decode",
+      "warmup": 100,
+      "iterations": 2000,
+      "medianMs": 0.0022,
+      "p95Ms": 0.0036,
+      "opsPerSec": 411057,
+      "heapDeltaKb": 1184.4
+    },
+    {
+      "name": "EventDeduplicator.seenOrRecord",
+      "warmup": 200,
+      "iterations": 5000,
+      "medianMs": 0.0006,
+      "p95Ms": 0.0012,
+      "opsPerSec": 1335328,
+      "heapDeltaKb": 4916.7
+    }
+  ],
+  "candidate_0_0_0_dev_1": [
+    {
+      "name": "upstream.U01.generateWAMessageContent(text)",
+      "warmup": 50,
+      "iterations": 500,
+      "medianMs": 0.0024,
+      "p95Ms": 0.0075,
+      "opsPerSec": 119291,
+      "heapDeltaKb": -2217.3
+    },
+    {
+      "name": "buildNativeFlowButtonsMessage(3 btns)",
+      "warmup": 50,
+      "iterations": 500,
+      "medianMs": 0.0079,
+      "p95Ms": 0.0358,
+      "opsPerSec": 83698,
+      "heapDeltaKb": 4567.2
+    },
+    {
+      "name": "WAProto.Message.encode+decode",
+      "warmup": 100,
+      "iterations": 2000,
+      "medianMs": 0.0018,
+      "p95Ms": 0.003,
+      "opsPerSec": 392221,
+      "heapDeltaKb": -4522
+    },
+    {
+      "name": "EventDeduplicator.seenOrRecord",
+      "warmup": 200,
+      "iterations": 5000,
+      "medianMs": 0.0004,
+      "p95Ms": 0.0011,
+      "opsPerSec": 1554167,
+      "heapDeltaKb": 5004.1
+    }
+  ],
+  "limitations": [
+    "Same-host controlled synthetic microbenchmarks; does not isolate live WhatsApp network latency"
+  ]
+}

@@ -1,0 +1,139 @@
+{
+  "schemaVersion": "1.0.0",
+  "generatedAt": "2026-11-29T21:36:00Z",
+  "auditStage": "Stage A",
+  "gaps": [
+    {
+      "id": "GAP-001",
+      "severity": "P0",
+      "component": "KageMD",
+      "sourceFile": "KageMD/src/adapters/zobaileys-adapter.ts",
+      "evidence": "Only MockZoBaileysAdapter exists; zero real makeWASocket, auth state binding, requestPairingCode, or live receipt correlation.",
+      "proposedFix": "Implement RealZoBaileysAdapter using real makeWASocket/toBaileysAuthState/useMultiFileAuthState with injected socket factory for hermetic tests and zero implicit fallback to mock.",
+      "ownerGate": "Offline implementation immediate (Stage B); live socket open gated by Stage D.",
+      "status": "FIXED_OFFLINE",
+      "regressionTest": "KageMD/tests/integration/real-adapter-harness.test.ts"
+    },
+    {
+      "id": "GAP-002",
+      "severity": "P1",
+      "component": "KageMD",
+      "sourceFile": "KageMD/src/core/lifecycle.ts",
+      "evidence": "Missing generation tracking, PAIRING_REQUIRED/PAIRING_IN_PROGRESS/LOGGED_OUT/RECONNECTING states, jittered backoff circuit breaker, and stale-generation event rejection.",
+      "proposedFix": "Expand KageLifecycleController with socket generation ownership, bounded reconnect timer aborted on stop/logout/restriction, and state transition verification.",
+      "ownerGate": "None (Stage B offline).",
+      "status": "FIXED_OFFLINE",
+      "regressionTest": "KageMD/tests/unit/real-adapter-lifecycle.test.ts"
+    },
+    {
+      "id": "GAP-003",
+      "severity": "P0",
+      "component": "KageLab",
+      "sourceFile": "KageLab/src/workers/worker-process.ts",
+      "evidence": "Upstream worker role points to ZoBaileys/lib/index.js instead of untouched U01 build; archive digest checked without extracted runtime integrity manifest.",
+      "proposedFix": "Build untouched U01 reference artifact (artifacts/upstream-u01-bb0a87e032.tgz) using pinned deps with --ignore-scripts and implement KageLab runtime stager verifying per-file SHA-256 before worker start.",
+      "ownerGate": "None (Stage F/C offline).",
+      "status": "FIXED_OFFLINE",
+      "regressionTest": "KageLab/tests/e2e/controller-and-workers.test.ts"
+    },
+    {
+      "id": "GAP-004",
+      "severity": "P0",
+      "component": "KageLab",
+      "sourceFile": "KageLab/src/jobs/orchestrator.ts",
+      "evidence": "Ephemeral one-shot child processes only; missing persistent controller daemon, UDS IPC, long-lived worker sessions (wa-01..wa-04), heartbeats, and restart recovery without live auto-reconnect.",
+      "proposedFix": "Implement KageLab UDS control server, persistent daemon controller, long-lived worker processes loading KageMD Real/Mock adapters, and restart reconciliation.",
+      "ownerGate": "None for mock controller (Stage C); live workers require Stage D approval.",
+      "status": "FIXED_OFFLINE",
+      "regressionTest": "KageLab/tests/e2e/controller-and-workers.test.ts"
+    },
+    {
+      "id": "GAP-005",
+      "severity": "P0",
+      "component": "KageLab",
+      "sourceFile": "KageLab/src/policy/engine.ts",
+      "evidence": "Approval manifest only in memory without persisted owner approval workflow, private targets.json mapping, rolling >=10s cooldown, daily caps, or worker-side final revalidation.",
+      "proposedFix": "Implement persistent ApprovalStore, CLI approval init/approve/show/revoke, private targets mapping, rate/daily budget enforcement, and pre-dispatch worker revalidation.",
+      "ownerGate": "Owner executes `approval approve` locally at Stage D.",
+      "status": "FIXED_OFFLINE",
+      "regressionTest": "KageLab/tests/e2e/controller-and-workers.test.ts"
+    },
+    {
+      "id": "GAP-006",
+      "severity": "P1",
+      "component": "KageLab",
+      "sourceFile": "KageLab/src/accounts/manager.ts",
+      "evidence": "`accounts pair` returns static stub instead of real TTY QR/pairing-code manager bound to each account's staged engine.",
+      "proposedFix": "Implement interactive TTY pairing flow with secret redaction, timeout cleanup preserving prior valid state, and local identity verification.",
+      "ownerGate": "Owner executes pairing locally at Stage D.",
+      "status": "FIXED_OFFLINE",
+      "regressionTest": "KageLab/tests/e2e/controller-and-workers.test.ts"
+    },
+    {
+      "id": "GAP-007",
+      "severity": "P1",
+      "component": "ZoBaileys-Candidate",
+      "sourceFile": "worktrees/zobaileys-phase1/eslint.config.mts",
+      "evidence": "ESLint 9 flat config ignored src/Extensions/*.ts files (rc=2 on directory run).",
+      "proposedFix": "Scope ESLint TypeScript config rules cleanly for src/Extensions/**/*.ts and add `lint:extensions` script passing with rc=0.",
+      "ownerGate": "None (Stage F offline).",
+      "status": "FIXED_OFFLINE",
+      "regressionTest": "npm run lint:extensions"
+    },
+    {
+      "id": "GAP-008",
+      "severity": "P1",
+      "component": "ZoBaileys-Candidate",
+      "sourceFile": "worktrees/zobaileys-phase1/src/Extensions/session/storage.ts",
+      "evidence": "`.zobaileys.lock` stores PID without process start-time token (vulnerable to PID reuse); torn `.tx-wal.json` raises raw SyntaxError; lacks parent directory fsync & KageMD cross-layer lock test.",
+      "proposedFix": "Add `/proc/<pid>/stat` start-time token verification, explicit ERR_STORAGE_TX handling for torn WAL, dir fsync helper, and adversarial storage failure tests.",
+      "ownerGate": "None (Stage F offline).",
+      "status": "FIXED_OFFLINE",
+      "regressionTest": "worktrees/zobaileys-phase1/tests/security/phase1-hardening.test.ts"
+    },
+    {
+      "id": "GAP-009",
+      "severity": "P2",
+      "component": "ZoBaileys-Candidate",
+      "sourceFile": "worktrees/zobaileys-phase1/src/Extensions/media/fetcher.ts",
+      "evidence": "`MED-AUDIO-NORM-WAVEFORM` lacks deterministic offline waveform helper and controlled local loopback HTTP redirect/limit integration checks.",
+      "proposedFix": "Implement `computeDeterministicWaveform` and add local HTTP server loopback SSRF/limit/cleanup tests plus upstream API behavioral compat suite.",
+      "ownerGate": "None (Stage F offline).",
+      "status": "FIXED_OFFLINE",
+      "regressionTest": "worktrees/zobaileys-phase1/tests/security/phase1-hardening.test.ts"
+    },
+    {
+      "id": "GAP-010",
+      "severity": "P2",
+      "component": "KageLab-MCP",
+      "sourceFile": "KageLab/src/mcp/server.ts",
+      "evidence": "Verified only via raw JSON-RPC stdio test; global `/root/.gemini/config/mcp_config.json` does not include `kagelab` yet.",
+      "proposedFix": "Align MCP tools strictly with persistent controller/policy layer, test error/timeout/denial/sanitization, and document AGY config registration for owner sign-off without unsolicited global edits.",
+      "ownerGate": "Optional owner approval to register in `/root/.gemini/config/mcp_config.json`; CLI parity guaranteed.",
+      "status": "FIXED_OFFLINE",
+      "regressionTest": "KageLab/tests/orchestration/orchestrator-and-mcp.test.ts"
+    },
+    {
+      "id": "GAP-011",
+      "severity": "P2",
+      "component": "ZPIL",
+      "sourceFile": "ZPIL/src/schema/unknown-fields.ts",
+      "evidence": "Research-only unknown-field sidecar verified on simple fields; needs nested/repeated/duplicate/enum-unknown property verification and explicit runtime integration path decision.",
+      "proposedFix": "Expand fast-check property corpus and document path-by-path runtime non-integration/scoped-use decision in PROTOCOL_RESEARCH_UPDATE.md.",
+      "ownerGate": "None (Stage G offline).",
+      "status": "FIXED_OFFLINE",
+      "regressionTest": "ZPIL/tests/unknown-fields.property.test.ts"
+    },
+    {
+      "id": "GAP-012",
+      "severity": "P0",
+      "component": "LiveGate",
+      "sourceFile": "engineering-memory/SECURITY_GATE.md",
+      "evidence": "Sandbox runs as uid=0; Phase 1.5 \u00a70.3 allows OWNER_ACCEPTED_RISK with transparent reporting + explicit owner manifest & sequential TTY pairing before any WhatsApp network IO.",
+      "proposedFix": "Record ADR-107 OWNER_ACCEPTED_RISK, keep live disabled by default, present Stage D preflight & exact verified owner commands.",
+      "ownerGate": "Stage D Owner Authorization & Four-Account Provisioning.",
+      "status": "BLOCKED_OWNER_GATE",
+      "regressionTest": "KageLab doctor & approval-store enforcement"
+    }
+  ]
+}

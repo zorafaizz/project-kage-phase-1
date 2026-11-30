@@ -1,0 +1,37 @@
+# Dependencies, build output, and editor state
+node_modules/
+dist/
+coverage/
+.DS_Store
+**/.cache/
+/ZoBaileys/lib/
+/worktrees/zobaileys-phase1/lib/
+
+# Local credentials, account state, and databases
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.sqlite*
+*.db
+*.db-wal
+*.db-shm
+*.log
+creds.json
+auth_info*.json
+baileys_auth_info*
+baileys_store*.json
+**/sessions/
+/KageLab/state/
+/engineering-memory/NEXT_ACTIONS.md
+
+# Local research copies and exports
+/zobaileys-research/sources/
+/zobaileys-research/raw_security_scan.json
+__pycache__/
+*.zip
+*.tgz
+!/artifacts/zobaileys-stable-0.0.0-dev.0.tgz
+!/artifacts/zobaileys-candidate-0.0.0-dev.2.tgz
+!/artifacts/upstream-u01-bb0a87e032.tgz

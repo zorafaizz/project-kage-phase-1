@@ -1,0 +1,69 @@
+{
+  "schemaVersion": "1.0.0",
+  "checkpointId": "kage-phase1-stabilization-20261129",
+  "generatedAt": "2026-11-29T17:50:00Z",
+  "overallStatus": {
+    "offlineStatus": "OFFLINE_READY",
+    "liveStatus": "BLOCKED_LIVE",
+    "releaseStatus": "OFFLINE_READY (Conditional Live Blocked)"
+  },
+  "toolchain": {
+    "os": "Linux upcloudau 6.8.0-149-generic x86_64",
+    "node": "v24.22.3",
+    "npm": "11.19.1",
+    "executionUid": 0
+  },
+  "repositories": {
+    "ZoBaileys_phase0_frozen": {
+      "path": "/root/projects/whatsapp/Project-KAGE-Phase-1/ZoBaileys",
+      "branch": "main",
+      "headSha": "fef7fa628afd156111dfc9e6b73ea64e4c031dc8",
+      "tag": "phase0-baseline-fef7fa6"
+    },
+    "ZoBaileys_phase1_worktree": {
+      "path": "/root/projects/whatsapp/Project-KAGE-Phase-1/worktrees/zobaileys-phase1",
+      "branch": "phase1-dev",
+      "headSha": "7b01cfa326015662211ea5b5073177056013ba10"
+    },
+    "KageMD": {
+      "path": "/root/projects/whatsapp/Project-KAGE-Phase-1/KageMD",
+      "branch": "main",
+      "headSha": "35b79b53f3b51b8dba1527c6b2cb76a105f74a3e"
+    },
+    "KageLab": {
+      "path": "/root/projects/whatsapp/Project-KAGE-Phase-1/KageLab",
+      "branch": "main",
+      "headSha": "6b22509322e409d53ccb72b50826e718344de5c7"
+    },
+    "ZPIL": {
+      "path": "/root/projects/whatsapp/Project-KAGE-Phase-1/ZPIL",
+      "branch": "main",
+      "headSha": "476622e453dce9a42d6c63cf0875a918cb5b6acf"
+    }
+  },
+  "artifacts": {
+    "stable_0_0_0_dev_0": {
+      "path": "/root/projects/whatsapp/Project-KAGE-Phase-1/artifacts/zobaileys-stable-0.0.0-dev.0.tgz",
+      "sha256": "475bc3df4320b330fb0470fd326e8cf6bd1487ab5a7724a82b3a0c50d7a8a8a4"
+    },
+    "candidate_0_0_0_dev_1": {
+      "path": "/root/projects/whatsapp/Project-KAGE-Phase-1/artifacts/zobaileys-candidate-0.0.0-dev.1.tgz",
+      "sha256": "a0091ab6aa9543b6b2b151d3210ada88b33074582228f40e6a8610d7528da4d6"
+    }
+  },
+  "gates": {
+    "G0": "PASS_OFFLINE_NOTED_GPL_AND_DEV_ADVISORIES",
+    "G1": "PASS",
+    "G2": "PASS",
+    "G3": "PASS",
+    "G4": "BLOCKED_LIVE",
+    "G5": "BLOCKED_LIVE",
+    "G6": "PASS_OFFLINE",
+    "G7": "PASS"
+  },
+  "optionalComponents": {
+    "mcpServer": "IMPLEMENTED_OFFLINE_VERIFIED (10 tools)",
+    "controlCenterDashboard": "OPTIONAL_DEFERRED",
+    "nativeWasmAdditions": "OPTIONAL_DEFERRED"
+  }
+}

@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-11-29T21:47:27.805Z",
+  "protobufjsVersion": "7.5.6",
+  "countingMethodology": "Recursive traversal of all nested protobuf.Type (messages) and protobuf.Enum definitions inside WAProto.proto loaded via protobufjs.loadSync",
+  "messageCount": 498,
+  "enumCount": 174,
+  "totalFieldCount": 2424,
+  "digests": {
+    "waprotoProtoSha256": "4bab5324186daf8de5ab592548ee80dfc753651667fa9411e0666837f90e4c8d",
+    "waprotoIndexJsSha256": "87c18c860e17ec66ecd5e1e5d4cf95a901bc4968d3318ad9238a66e20eee1684",
+    "waprotoIndexDtsSha256": "30c550766e030bb4c7a2e2eab03e91e23e6710e70a178ea31701ebcfe7d1bc30",
+    "normalizedDescriptorSha256": "9601f6724d0586f7616d841f5a4c4e0d1b8c034ceba1932704db133265a01133"
+  },
+  "verifiedSourcesOnDisk": [
+    {
+      "name": "F01-raoltech-baileys",
+      "hasProto": true,
+      "protoSha256": "4bab5324186daf8de5ab592548ee80dfc753651667fa9411e0666837f90e4c8d",
+      "disposition": "EXCLUDED_GPL_AND_UNBOUNDED_FETCH"
+    },
+    {
+      "name": "F02-JAPofc-baileys",
+      "hasProto": false,
+      "disposition": "QUARANTINED_OR_EXCLUDED"
+    },
+    {
+      "name": "F03-itsliaaa-baileys",
+      "hasProto": false,
+      "disposition": "QUARANTINED_OR_EXCLUDED"
+    },
+    {
+      "name": "F04-RikPrmna-Baileys",
+      "hasProto": true,
+      "protoSha256": "4bab5324186daf8de5ab592548ee80dfc753651667fa9411e0666837f90e4c8d",
+      "disposition": "AUDITED_REFERENCE"
+    },
+    {
+      "name": "F05-AunuCore-AunuBaileys-lib",
+      "hasProto": false,
+      "disposition": "QUARANTINED_OR_EXCLUDED"
+    },
+    {
+      "name": "F06-cielstave-npm",
+      "hasProto": false,
+      "disposition": "QUARANTINED_OR_EXCLUDED"
+    },
+    {
+      "name": "F07-Lynxcode-id-elyra-baileys",
+      "hasProto": false,
+      "disposition": "QUARANTINED_OR_EXCLUDED"
+    },
+    {
+      "name": "F08-wppconnect-team-baileys",
+      "hasProto": true,
+      "protoSha256": "4bab5324186daf8de5ab592548ee80dfc753651667fa9411e0666837f90e4c8d",
+      "disposition": "AUDITED_REFERENCE"
+    },
+    {
+      "name": "U01-WhiskeySockets-Baileys",
+      "hasProto": true,
+      "protoSha256": "4bab5324186daf8de5ab592548ee80dfc753651667fa9411e0666837f90e4c8d",
+      "disposition": "AUDITED_REFERENCE"
+    },
+    {
+      "name": "U02-upstream-prs",
+      "hasProto": false,
+      "disposition": "AUDITED_REFERENCE"
+    }
+  ],
+  "featureToSchemaMap": [
+    {
+      "featureId": "MSG-TEXT-BASIC",
+      "protoType": "proto.Message.conversation",
+      "presentInCanonical": true,
+      "semanticNote": "Core text string field"
+    },
+    {
+      "featureId": "RICH-NATIVE-FLOW-BUTTONS",
+      "protoType": "proto.Message.InteractiveMessage.NativeFlowMessage",
+      "presentInCanonical": true,
+      "semanticNote": "Builder offline-verified; live client render unverified"
+    },
+    {
+      "featureId": "MSG-CAROUSEL",
+      "protoType": "proto.Message.InteractiveMessage.CarouselMessage",
+      "presentInCanonical": true,
+      "semanticNote": "Builder offline-verified; live client render unverified"
+    },
+    {
+      "featureId": "MSG-ALBUM",
+      "protoType": "proto.Message.AlbumMessage",
+      "presentInCanonical": true,
+      "semanticNote": "Container schema present in U01 WAProto"
+    },
+    {
+      "featureId": "MSG-AI-RICH-RESPONSE",
+      "protoType": "proto.AIRichResponseMessage",
+      "presentInCanonical": true,
+      "semanticNote": "Top-level schema present (referenced at Message.richResponseMessage=97); zero verification spoofing"
+    },
+    {
+      "featureId": "MSG-POLL-CREATION",
+      "protoType": "proto.Message.PollCreationMessage",
+      "presentInCanonical": true,
+      "semanticNote": "Canonical poll creation schema + encKey"
+    },
+    {
+      "featureId": "MSG-EVENT",
+      "protoType": "proto.Message.EventMessage",
+      "presentInCanonical": true,
+      "semanticNote": "Canonical event message schema"
+    },
+    {
+      "featureId": "MSG-STICKER-PACK",
+      "protoType": "proto.Message.StickerPackMessage",
+      "presentInCanonical": true,
+      "semanticNote": "Canonical sticker pack schema"
+    },
+    {
+      "featureId": "MSG-ORDER-DISPLAY",
+      "protoType": "proto.Message.OrderMessage",
+      "presentInCanonical": true,
+      "semanticNote": "Canonical order display schema"
+    }
+  ]
+}

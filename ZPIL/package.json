@@ -1,0 +1,27 @@
+{
+  "name": "zpil",
+  "version": "0.1.0",
+  "description": "ZoBaileys Protocol Intelligence Laboratory (offline-first protocol research and property testing)",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "generate-reports": "node dist/cli/generate-reports.js"
+  },
+  "dependencies": {
+    "protobufjs": "7.5.6"
+  },
+  "devDependencies": {
+    "@types/node": "24.12.2",
+    "fast-check": "3.23.2",
+    "typescript": "5.8.3",
+    "vitest": "3.2.4"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  }
+}

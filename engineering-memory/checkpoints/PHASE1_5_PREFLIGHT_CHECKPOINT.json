@@ -1,0 +1,72 @@
+{
+  "schemaVersion": "1.0.0",
+  "checkpointId": "kage-phase1_5-stage-d-preflight-20261129",
+  "generatedAt": "2026-11-29T21:48:00Z",
+  "overallStatus": {
+    "offlineStatus": "OFFLINE_READY",
+    "liveStatus": "BLOCKED_LIVE (Awaiting Stage D Owner Authorization & Pairing)",
+    "phase2Gate": "NOT_MET"
+  },
+  "toolchain": {
+    "os": "Linux upcloudau 6.8.0-149-generic x64",
+    "node": "v24.22.3",
+    "npm": "11.19.1",
+    "executionUid": 0,
+    "rootTrustPolicy": "OWNER_ACCEPTED_RISK_REQUIRED_BEFORE_LIVE"
+  },
+  "repositories": {
+    "ZoBaileys_phase0_frozen": {
+      "path": "/root/projects/whatsapp/Project-KAGE-Phase-1/ZoBaileys",
+      "branch": "main",
+      "tag": "phase0-baseline-fef7fa6",
+      "headSha": "fef7fa628afd156111dfc9e6b73ea64e4c031dc8"
+    },
+    "ZoBaileys_phase1_worktree": {
+      "path": "/root/projects/whatsapp/Project-KAGE-Phase-1/worktrees/zobaileys-phase1",
+      "branch": "phase1-dev",
+      "headSha": "e08027ebbd08c63fe4e157d928df5fbb259984de"
+    },
+    "KageMD": {
+      "path": "/root/projects/whatsapp/Project-KAGE-Phase-1/KageMD",
+      "branch": "main",
+      "headSha": "feb6bbd34984703cfbe6298914b211311bc9f13b"
+    },
+    "KageLab": {
+      "path": "/root/projects/whatsapp/Project-KAGE-Phase-1/KageLab",
+      "branch": "main",
+      "headSha": "249674fa7c9dd555dde011d302433887ebef08d5"
+    },
+    "ZPIL": {
+      "path": "/root/projects/whatsapp/Project-KAGE-Phase-1/ZPIL",
+      "branch": "main",
+      "headSha": "39497fa35774b95788cd246a3e0497bf4a4d0e43"
+    }
+  },
+  "artifacts": {
+    "stable_0_0_0_dev_0": {
+      "path": "/root/projects/whatsapp/Project-KAGE-Phase-1/artifacts/zobaileys-stable-0.0.0-dev.0.tgz",
+      "sha256": "475bc3df4320b330fb0470fd326e8cf6bd1487ab5a7724a82b3a0c50d7a8a8a4",
+      "bytes": 1045632
+    },
+    "candidate_0_0_0_dev_2": {
+      "path": "/root/projects/whatsapp/Project-KAGE-Phase-1/artifacts/zobaileys-candidate-0.0.0-dev.2.tgz",
+      "sha256": "3d0dcac87b7cb2235c9bdc371a29cbc8d3291a417204a82ea4c1b057872afe8a",
+      "bytes": 1051108
+    },
+    "upstream_u01_bb0a87e032": {
+      "path": "/root/projects/whatsapp/Project-KAGE-Phase-1/artifacts/upstream-u01-bb0a87e032.tgz",
+      "sha256": "254f5a1155b95d4665001aedd291915c2036cc7537c5685da1778c79dcaa872b",
+      "bytes": 999789
+    }
+  },
+  "gates": {
+    "G0": "PASS",
+    "G1": "PASS",
+    "G2": "PASS",
+    "G3": "PASS",
+    "G4": "BLOCKED",
+    "G5": "BLOCKED",
+    "G6": "PASS_OFFLINE",
+    "G7": "BLOCKED_PENDING_LIVE_HANDOFF"
+  }
+}

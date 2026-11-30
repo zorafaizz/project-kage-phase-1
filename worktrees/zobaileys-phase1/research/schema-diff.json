@@ -1,0 +1,395 @@
+{
+  "generated_at": "2026-11-29T16:13:42.524Z",
+  "canonical": {
+    "proto_path": "WAProto/WAProto.proto",
+    "proto_sha256": "4bab5324186daf8de5ab592548ee80dfc753651667fa9411e0666837f90e4c8d",
+    "index_js_sha256": "87c18c860e17ec66ecd5e1e5d4cf95a901bc4968d3318ad9238a66e20eee1684",
+    "index_dts_sha256": "30c550766e030bb4c7a2e2eab03e91e23e6710e70a178ea31701ebcfe7d1bc30",
+    "messageCount": 498,
+    "enumCount": 174
+  },
+  "unknownFieldBehavior": {
+    "inputBytes": 7,
+    "reencodedBytes": 4,
+    "preservesUnknownFields": false
+  },
+  "diffs": {
+    "F01": {
+      "status": "IDENTICAL_SHA256",
+      "sha256": "4bab5324186daf8de5ab592548ee80dfc753651667fa9411e0666837f90e4c8d"
+    },
+    "F04": {
+      "status": "IDENTICAL_SHA256",
+      "sha256": "4bab5324186daf8de5ab592548ee80dfc753651667fa9411e0666837f90e4c8d"
+    },
+    "F06": {
+      "status": "DIFF",
+      "sha256": "1916d6e28619405cb9ca6d1d55ed73d72be8f7b4d1d616fc849849dc89edb35a",
+      "messageCount": 503,
+      "enumCount": 177,
+      "addedMessagesCount": 5,
+      "removedMessagesCount": 0,
+      "addedFieldsCount": 23,
+      "removedFieldsCount": 0,
+      "changedFieldsCount": 0,
+      "addedEnumsCount": 3,
+      "removedEnumsCount": 0,
+      "changedEnumValuesCount": 2,
+      "addedMessages": [
+        "proto.Message.PollAddOptionMessage",
+        "proto.Message.EventInviteMessage",
+        "proto.Message.RequestLocationMessage",
+        "proto.Message.RequestLocationUpdateMessage",
+        "proto.Message.StatusLinkPreviewMetadata"
+      ],
+      "removedMessages": [],
+      "addedFields": [
+        {
+          "message": "proto.AIRichResponseMessage",
+          "tag": 5,
+          "id": 5,
+          "name": "originalRecipientMetadata",
+          "type": "AIRichResponseUnifiedResponse",
+          "rule": "optional",
+          "repeated": false,
+          "required": false,
+          "map": false,
+          "keyType": null,
+          "partOf": "_originalRecipientMetadata"
+        },
+        {
+          "message": "proto.AIRichResponseUnifiedResponse",
+          "tag": 2,
+          "id": 2,
+          "name": "gzipData",
+          "type": "bytes",
+          "rule": "optional",
+          "repeated": false,
+          "required": false,
+          "map": false,
+          "keyType": null,
+          "partOf": "_gzipData"
+        },
+        {
+          "message": "proto.ContextInfo",
+          "tag": 73,
+          "id": 73,
+          "name": "isSpoiler",
+          "type": "bool",
+          "rule": "optional",
+          "repeated": false,
+          "required": false,
+          "map": false,
+          "keyType": null,
+          "partOf": "_isSpoiler"
+        },
+        {
+          "message": "proto.ContextInfo",
+          "tag": 76,
+          "id": 76,
+          "name": "afterReadDuration",
+          "type": "uint32",
+          "rule": "optional",
+          "repeated": false,
+          "required": false,
+          "map": false,
+          "keyType": null,
+          "partOf": "_afterReadDuration"
+        },
+        {
+          "message": "proto.InThreadSurveyMetadata",
+          "tag": 18,
+          "id": 18,
+          "name": "startQuestionIndex",
+          "type": "int32",
+          "rule": "optional",
+          "repeated": false,
+          "required": false,
+          "map": false,
+          "keyType": null,
+          "partOf": "_startQuestionIndex"
+        },
+        {
+          "message": "proto.Message",
+          "tag": 118,
+          "id": 118,
+          "name": "spoilerMessage",
+          "type": "FutureProofMessage",
+          "rule": "optional",
+          "repeated": false,
+          "required": false,
+          "map": false,
+          "keyType": null,
+          "partOf": "_spoilerMessage"
+        },
+        {
+          "message": "proto.Message",
+          "tag": 119,
+          "id": 119,
+          "name": "pollCreationMessageV6",
+          "type": "PollCreationMessage",
+          "rule": "optional",
+          "repeated": false,
+          "required": false,
+          "map": false,
+          "keyType": null,
+          "partOf": "_pollCreationMessageV6"
+        },
+        {
+          "message": "proto.Message",
+          "tag": 121,
+          "id": 121,
+          "name": "pollAddOptionMessage",
+          "type": "PollAddOptionMessage",
+          "rule": "optional",
+          "repeated": false,
+          "required": false,
+          "map": false,
+          "keyType": null,
+          "partOf": "_pollAddOptionMessage"
+        },
+        {
+          "message": "proto.Message",
+          "tag": 122,
+          "id": 122,
+          "name": "eventInviteMessage",
+          "type": "EventInviteMessage",
+          "rule": "optional",
+          "repeated": false,
+          "required": false,
+          "map": false,
+          "keyType": null,
+          "partOf": "_eventInviteMessage"
+        },
+        {
+          "message": "proto.Message",
+          "tag": 130,
+          "id": 130,
+          "name": "statusLinkPreviewMetadata",
+          "type": "StatusLinkPreviewMetadata",
+          "rule": "optional",
+          "repeated": false,
+          "required": false,
+          "map": false,
+          "keyType": null,
+          "partOf": "_statusLinkPreviewMetadata"
+        },
+        {
+          "message": "proto.Message",
+          "tag": 134,
+          "id": 134,
+          "name": "audioStickerMessage",
+          "type": "FutureProofMessage",
+          "rule": "optional",
+          "repeated": false,
+          "required": false,
+          "map": false,
+          "keyType": null,
+          "partOf": "_audioStickerMessage"
+        },
+        {
+          "message": "proto.Message",
+          "tag": 136,
+          "id": 136,
+          "name": "requestLocationMessage",
+          "type": "RequestLocationMessage",
+          "rule": "optional",
+          "repeated": false,
+          "required": false,
+          "map": false,
+          "keyType": null,
+          "partOf": "_requestLocationMessage"
+        },
+        {
+          "message": "proto.Message",
+          "tag": 138,
+          "id": 138,
+          "name": "requestLocationUpdateMessage",
+          "type": "RequestLocationUpdateMessage",
+          "rule": "optional",
+          "repeated": false,
+          "required": false,
+          "map": false,
+          "keyType": null,
+          "partOf": "_requestLocationUpdateMessage"
+        },
+        {
+          "message": "proto.Message.PollCreationMessage",
+          "tag": 9,
+          "id": 9,
+          "name": "endTime",
+          "type": "int64",
+          "rule": "optional",
+          "repeated": false,
+          "required": false,
+          "map": false,
+          "keyType": null,
+          "partOf": "_endTime"
+        },
+        {
+          "message": "proto.Message.PollCreationMessage",
+          "tag": 10,
+          "id": 10,
+          "name": "hideParticipantName",
+          "type": "bool",
+          "rule": "optional",
+          "repeated": false,
+          "required": false,
+          "map": false,
+          "keyType": null,
+          "partOf": "_hideParticipantName"
+        },
+        {
+          "message": "proto.Message.PollCreationMessage",
+          "tag": 11,
+          "id": 11,
+          "name": "allowAddOption",
+          "type": "bool",
+          "rule": "optional",
+          "repeated": false,
+          "required": false,
+          "map": false,
+          "keyType": null,
+          "partOf": "_allowAddOption"
+        },
+        {
+          "message": "proto.Message.PollCreationMessage.Option",
+          "tag": 3,
+          "id": 3,
+          "name": "optionDatetime",
+          "type": "int64",
+          "rule": "optional",
+          "repeated": false,
+          "required": false,
+          "map": false,
+          "keyType": null,
+          "partOf": "_optionDatetime"
+        },
+        {
+          "message": "proto.Message.PollUpdateMessageMetadata",
+          "tag": 1,
+          "id": 1,
+          "name": "pollNameHash",
+          "type": "bytes",
+          "rule": "optional",
+          "repeated": false,
+          "required": false,
+          "map": false,
+          "keyType": null,
+          "partOf": "_pollNameHash"
+        },
+        {
+          "message": "proto.Message.PollUpdateMessageMetadata",
+          "tag": 2,
+          "id": 2,
+          "name": "lastEditStanzaId",
+          "type": "string",
+          "rule": "optional",
+          "repeated": false,
+          "required": false,
+          "map": false,
+          "keyType": null,
+          "partOf": "_lastEditStanzaId"
+        },
+        {
+          "message": "proto.Message.SecretEncryptedMessage",
+          "tag": 5,
+          "id": 5,
+          "name": "remoteKeyId",
+          "type": "string",
+          "rule": "optional",
+          "repeated": false,
+          "required": false,
+          "map": false,
+          "keyType": null,
+          "partOf": "_remoteKeyId"
+        },
+        {
+          "message": "proto.Message.StickerMessage",
+          "tag": 24,
+          "id": 24,
+          "name": "premium",
+          "type": "int32",
+          "rule": "optional",
+          "repeated": false,
+          "required": false,
+          "map": false,
+          "keyType": null,
+          "partOf": "_premium"
+        },
+        {
+          "message": "proto.Message.StickerMessage",
+          "tag": 25,
+          "id": 25,
+          "name": "emojis",
+          "type": "string",
+          "rule": "optional",
+          "repeated": false,
+          "required": false,
+          "map": false,
+          "keyType": null,
+          "partOf": "_emojis"
+        },
+        {
+          "message": "proto.Message.StickerMessage",
+          "tag": 26,
+          "id": 26,
+          "name": "audioMessage",
+          "type": "Message.AudioMessage",
+          "rule": "optional",
+          "repeated": false,
+          "required": false,
+          "map": false,
+          "keyType": null,
+          "partOf": "audio"
+        }
+      ],
+      "removedFields": [],
+      "changedFields": [],
+      "addedEnums": [
+        "proto.Message.EventInviteMessage.EventStatus",
+        "proto.Message.RequestLocationUpdateMessage.UpdateType",
+        "proto.Message.StatusLinkPreviewMetadata.Style"
+      ],
+      "removedEnums": [],
+      "changedEnumValues": [
+        {
+          "enum": "proto.Message.ProtocolMessage.Type",
+          "addedOrChanged": [
+            [
+              "CONTACT_INFO",
+              224
+            ],
+            [
+              "SENDER_SIDE_CONTACT_INFO",
+              255
+            ]
+          ],
+          "removedOrChanged": []
+        },
+        {
+          "enum": "proto.Message.SecretEncryptedMessage.SecretEncType",
+          "addedOrChanged": [
+            [
+              "MESSAGE_SCHEDULE",
+              3
+            ],
+            [
+              "POLL_EDIT",
+              4
+            ],
+            [
+              "POLL_ADD_OPTION",
+              5
+            ]
+          ],
+          "removedOrChanged": []
+        }
+      ]
+    },
+    "F08": {
+      "status": "IDENTICAL_SHA256",
+      "sha256": "4bab5324186daf8de5ab592548ee80dfc753651667fa9411e0666837f90e4c8d"
+    }
+  }
+}

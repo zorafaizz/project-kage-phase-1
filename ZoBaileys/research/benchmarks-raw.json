@@ -1,0 +1,58 @@
+{
+  "generated_at": "2026-11-29T16:34:25.304Z",
+  "machine": {
+    "platform": "linux 6.8.0-149-generic x64",
+    "cpus": 4,
+    "node": "v24.22.3"
+  },
+  "coldImportMedianMs": 192.75,
+  "coldImportP95Ms": 223.23,
+  "sampleProtoBytes": 19,
+  "benchmarks": [
+    {
+      "name": "upstream.generateWAMessageContent(text)",
+      "warmup": 50,
+      "iterations": 500,
+      "medianMs": 0.0046,
+      "p95Ms": 0.0078,
+      "opsPerSec": 95915,
+      "heapDeltaKb": -3259.6
+    },
+    {
+      "name": "zobaileys.buildNativeFlowButtonsMessage(3 btns + roundTrip)",
+      "warmup": 50,
+      "iterations": 500,
+      "medianMs": 0.0068,
+      "p95Ms": 0.034,
+      "opsPerSec": 94680,
+      "heapDeltaKb": 4247.1
+    },
+    {
+      "name": "zobaileys.buildCarouselMessage(3 cards + roundTrip)",
+      "warmup": 30,
+      "iterations": 300,
+      "medianMs": 0.0115,
+      "p95Ms": 0.0381,
+      "opsPerSec": 52192,
+      "heapDeltaKb": -3170.3
+    },
+    {
+      "name": "WAProto.Message.encode+decode",
+      "warmup": 100,
+      "iterations": 2000,
+      "medianMs": 0.0012,
+      "p95Ms": 0.0022,
+      "opsPerSec": 823242,
+      "heapDeltaKb": 2173.1
+    },
+    {
+      "name": "EventDeduplicator.seenOrRecord",
+      "warmup": 200,
+      "iterations": 5000,
+      "medianMs": 0.0004,
+      "p95Ms": 0.001,
+      "opsPerSec": 1620377,
+      "heapDeltaKb": -2570.6
+    }
+  ]
+}

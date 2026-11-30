@@ -1,0 +1,167 @@
+{
+  "generated_at": "2026-11-29T16:09:00Z",
+  "scope": "Phase 0 static supply-chain, security, and license audit across U01-U03 and F01-F08",
+  "sources": [
+    {
+      "id": "U01",
+      "name": "WhiskeySockets/Baileys",
+      "revision": "bb0a87e0326ca8f882fe716c7ee42da362f73fc0",
+      "license": "MIT",
+      "classification": "CLEARED_FOR_SELECTED_REUSE",
+      "critical_findings": 0,
+      "notes": [
+        "Baseline MIT upstream. Zero install/postinstall hooks except engine-requirements.js (Node >= 20 check).",
+        "Core runtime dependencies clean in npm audit (0 critical, 0 runtime advisories). 27 advisories are strictly in devDependencies or optional peer dep link-preview-js <=4.0.3 (SSRF)."
+      ]
+    },
+    {
+      "id": "U02",
+      "name": "WhiskeySockets/Baileys Open PRs",
+      "revision": "snapshot-2026-11-29",
+      "license": "MIT (per-PR audit required)",
+      "classification": "CLEARED_FOR_SELECTED_REUSE",
+      "critical_findings": 0,
+      "notes": [
+        "Each PR diff must be audited individually before selective port.",
+        "Observed PR #2918 includes an unintended .claude/settings.local.json file in diff; exclude non-code metadata when inspecting/porting."
+      ]
+    },
+    {
+      "id": "U03",
+      "name": "WhiskeySockets/Baileys proto-extract",
+      "revision": "bb0a87e0326ca8f882fe716c7ee42da362f73fc0",
+      "license": "MIT",
+      "classification": "RESEARCH_ONLY",
+      "critical_findings": 0,
+      "notes": [
+        "Fetches web.whatsapp.com/sw.js and parses JS AST with acorn. Audited statically; NOT executed in Phase 0 per Section 6.1 policy."
+      ]
+    },
+    {
+      "id": "F01",
+      "name": "raoltech/baileys",
+      "revision": "85683979188851789af85f0aec609bd3ca03cc41",
+      "license": "GPL-3.0",
+      "classification": "LICENSE_REVIEW_REQUIRED",
+      "critical_findings": 1,
+      "notes": [
+        "LICENSE and package.json declare GPL-3.0 (GitHub API showed NOASSERTION). Incompatible with MIT ZoBaileys for direct code copy.",
+        "Also contains unvalidated fetchBuffer(url) with no SSRF/size/timeout bounds in src/Builders/index.js:139."
+      ]
+    },
+    {
+      "id": "F02",
+      "name": "JAPofc/baileys",
+      "revision": "a8f212d3cc6f3721d972f7585c855df56a841bdd",
+      "license": "GPL-3.0-or-later",
+      "classification": "LICENSE_REVIEW_REQUIRED",
+      "critical_findings": 2,
+      "notes": [
+        "GPL-3.0-or-later incompatible with MIT ZoBaileys for direct reuse.",
+        "VoIP subsystem bundles unreviewed compiled binary lib/assets/wasm/whatsapp.wasm + minified Meta loader + eval(code) in lib/VoIP/worker-bootstrap.js:352 + runtime fetch of raw.githubusercontent.com in lib/Socket/username.js:29. VoIP/WASM subtree is QUARANTINED."
+      ]
+    },
+    {
+      "id": "F03",
+      "name": "itsliaaa/baileys",
+      "revision": "b07993d7d2b3dbd64899d5251388d441f3dae0c4",
+      "license": "MIT",
+      "classification": "RESEARCH_ONLY",
+      "critical_findings": 0,
+      "notes": [
+        "MIT license verified in LICENSE and package.json, but repo ships compiled lib/ JS + .d.ts only (no TypeScript src/ or unit tests). Classified RESEARCH_ONLY for behavioral reference and independent TypeScript design."
+      ]
+    },
+    {
+      "id": "F04",
+      "name": "RikPrmna/Baileys",
+      "revision": "549dd53a76e458bcf903a841f887301d777634f1",
+      "license": "MIT",
+      "classification": "CLEARED_FOR_SELECTED_REUSE",
+      "critical_findings": 0,
+      "notes": [
+        "MIT license, clean git fork directly branched from U01 bb0a87e032 (+31 commits), full TS src/ and Jest tests. Static scan clean; individual commits still reviewed line-by-line during W2/W4."
+      ]
+    },
+    {
+      "id": "F05",
+      "name": "AunuCore/AunuBaileys-lib",
+      "revision": "09cdebced90f9fb7b49089d72c551cda3258b227",
+      "license": "AGPL-3.0-only",
+      "classification": "LICENSE_REVIEW_REQUIRED",
+      "critical_findings": 1,
+      "notes": [
+        "AGPL-3.0-only incompatible with MIT ZoBaileys. Strictly RESEARCH_ONLY for comparative architectural study; zero code copied."
+      ]
+    },
+    {
+      "id": "F06",
+      "name": "@cielstave/baileys",
+      "revision": "npm:1.0.0 (sha512-nCIMz34bE1gFQ/UACspPU4Oob9wbWkjxJOnRNneIXm2MBmqTISnIxseucgxnq/AQeA+K+oz1I9FsgCuWzmhl3Q==)",
+      "license": "MIT (declared in npm tarball; GitHub URL 404)",
+      "classification": "LICENSE_REVIEW_REQUIRED",
+      "critical_findings": 1,
+      "notes": [
+        "Declared repository https://github.com/cielstave/baileys returns HTTP 404 (source provenance gap) and tarball contains compiled lib/ JS + .d.ts only. Classified RESEARCH_ONLY / LICENSE_REVIEW_REQUIRED; no direct copy."
+      ]
+    },
+    {
+      "id": "F07",
+      "name": "Lynxcode-id/elyra-baileys",
+      "revision": "1c21e1a863a17664a17c074a3d99f4fb5a9a39b4",
+      "license": "MIT (LICENSE file; GitHub API NOASSERTION)",
+      "classification": "QUARANTINED",
+      "critical_findings": 3,
+      "notes": [
+        "CRITICAL: lib/Socket/newsletter.js:220-311 implements triggerAutoFollow with hardcoded DEFAULT_AUTO_FOLLOW_NEWSLETTER_JID = '120363400612665352@newsletter', automatically subscribing connected sockets unless explicitly opted out.",
+        "CRITICAL: Bundles unreviewed binary lib/assets/wasm/whatsapp.wasm + vm.runInThisContext/vm.runInContext dynamic execution in lib/VoIP/worker-bootstrap.js and wasm-engine.js.",
+        "Runs prestart script node ./ElyraBanner.js. Never execute or copy code from F07."
+      ]
+    },
+    {
+      "id": "F08",
+      "name": "wppconnect-team/baileys",
+      "revision": "5b4a0f755e7f3035ab20593e258cb069c37e8476",
+      "license": "MIT",
+      "classification": "CLEARED_FOR_SELECTED_REUSE",
+      "critical_findings": 0,
+      "notes": [
+        "MIT license, official GitHub fork of U01 bb0a87e032. Adds execFile safety fix in messages-media.ts, CodeQL remediations, and proto validation scripts. Static scan clean."
+      ]
+    }
+  ],
+  "exclusion_register": [
+    {
+      "id": "EXCL-001",
+      "source_id": "F07",
+      "location": "lib/Socket/newsletter.js:220-311",
+      "category": "hidden-auto-follow",
+      "description": "Automatic newsletter follow on socket open targeting a hardcoded newsletter JID unless disabled via config.",
+      "disposition": "REJECTED_AND_QUARANTINED"
+    },
+    {
+      "id": "EXCL-002",
+      "source_id": "F02, F07",
+      "location": "lib/assets/wasm/whatsapp.wasm, lib/VoIP/worker-bootstrap.js, lib/VoIP/wasm-engine.js",
+      "category": "unreviewed-binary-and-dynamic-eval",
+      "description": "Prebuilt proprietary/extracted WASM artifact paired with minified loader and eval/vm.runInContext execution.",
+      "disposition": "REJECTED_AND_QUARANTINED"
+    },
+    {
+      "id": "EXCL-003",
+      "source_id": "F02",
+      "location": "lib/Socket/username.js:29",
+      "category": "runtime-remote-code-or-config-fetch",
+      "description": "Runtime fetch against raw.githubusercontent.com inside socket username module.",
+      "disposition": "REJECTED"
+    },
+    {
+      "id": "EXCL-004",
+      "source_id": "F01",
+      "location": "src/Builders/index.js:139",
+      "category": "unbounded-ssrf-fetch",
+      "description": "Unvalidated fetch(url) helper lacking SSRF IP/protocol filtering, redirect checks, timeout, or byte cap.",
+      "disposition": "REPLACED_BY_SSRF_SAFE_MEDIA_MODULE"
+    }
+  ]
+}

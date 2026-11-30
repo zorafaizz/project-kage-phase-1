@@ -1,0 +1,2037 @@
+{
+  "schema_version": "1.0.0",
+  "generated_at": "2026-11-29T16:12:00Z",
+  "upstream_baseline": "WhiskeySockets/Baileys@bb0a87e0326ca8f882fe716c7ee42da362f73fc0",
+  "features": [
+    {
+      "id": "TRN-WS-CORE",
+      "canonical_name": "WebSocket transport & Noise handshake",
+      "category": "transport-connection",
+      "summary": "Core WhatsApp Web binary WebSocket client, Noise_XX_25519_AESGCM_SHA256 framing, keepalive, and IQ request correlation.",
+      "upstream_status": "present",
+      "candidates": [
+        {
+          "source_id": "U01",
+          "commit": "bb0a87e0326ca8f882fe716c7ee42da362f73fc0",
+          "file": "src/Socket/socket.ts",
+          "symbol": "makeSocket",
+          "license": "MIT",
+          "evidence": "Upstream core + unit tests",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "F05",
+          "commit": "09cdebced90f9fb7b49089d72c551cda3258b227",
+          "file": "src/kernel/transport/ws-transport.ts",
+          "symbol": "WsTransport",
+          "license": "AGPL-3.0-only",
+          "evidence": "AGPL-3.0 independent transport class",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "upstream",
+      "selected_candidate": "U01",
+      "reason": "Keep canonical U01 Noise/WebSocket transport; F05 is AGPL-3.0.",
+      "implementation_status": "IMPLEMENTED",
+      "offline_verification_status": "PASSED",
+      "live_status": "NOT_TESTED",
+      "exposure": "DEFAULT",
+      "evidence_types": [
+        "SOURCE_ONLY",
+        "UNIT_TEST",
+        "INTEGRATION_OFFLINE"
+      ],
+      "risk": "low",
+      "related_features": [],
+      "tests": [
+        "src/__tests__/Utils/noise-handler.test.ts",
+        "tests/integration/offline-transport.test.ts"
+      ],
+      "notes": []
+    },
+    {
+      "id": "TRN-WS-NON101-ABORT",
+      "canonical_name": "Abort non-101 WebSocket upgrades cleanly",
+      "category": "transport-connection",
+      "summary": "Ensure ws client aborts HTTP upgrade responses that do not return 101 Switching Protocols instead of hanging.",
+      "upstream_status": "absent",
+      "candidates": [
+        {
+          "source_id": "U02",
+          "commit": "snapshot-2026-11-29",
+          "file": "PR #2922 (diffs/pr-2922.diff)",
+          "symbol": "WebSocketClient.connect",
+          "license": "MIT",
+          "evidence": "Upstream open PR #2922",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "selective-port",
+      "selected_candidate": "U02",
+      "reason": "Small, clean reliability fix preventing hung upgrade sockets.",
+      "implementation_status": "IMPLEMENTED",
+      "offline_verification_status": "PASSED",
+      "live_status": "NOT_TESTED",
+      "exposure": "DEFAULT",
+      "evidence_types": [
+        "SOURCE_ONLY",
+        "UNIT_TEST",
+        "INTEGRATION_OFFLINE"
+      ],
+      "risk": "low",
+      "related_features": [],
+      "tests": [
+        "tests/core/upstream-patches.test.ts"
+      ],
+      "notes": []
+    },
+    {
+      "id": "TRN-LIFECYCLE-FSM",
+      "canonical_name": "Explicit connection lifecycle state machine & bounded backoff",
+      "category": "transport-connection",
+      "summary": "Deterministic state machine (initial, connecting, authenticating, open, backoff, closing, closed, fatal) with serialized transitions, jittered backoff, single reconnect loop, and AbortController shutdown.",
+      "upstream_status": "partial",
+      "candidates": [
+        {
+          "source_id": "U01",
+          "commit": "bb0a87e0326ca8f882fe716c7ee42da362f73fc0",
+          "file": "src/Socket/socket.ts",
+          "symbol": "makeSocket",
+          "license": "MIT",
+          "evidence": "Implicit connection.update events",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "F02",
+          "commit": "a8f212d3cc6f3721d972f7585c855df56a841bdd",
+          "file": "lib/Utils/connection-watchdog.js",
+          "symbol": "createWatchdog",
+          "license": "GPL-3.0-or-later",
+          "evidence": "GPL-3.0",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "F05",
+          "commit": "09cdebced90f9fb7b49089d72c551cda3258b227",
+          "file": "src/kernel/transport/transport.ts",
+          "symbol": "TransportStateMachine",
+          "license": "AGPL-3.0-only",
+          "evidence": "AGPL-3.0",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "independent-implementation",
+      "selected_candidate": null,
+      "reason": "Independently implement clean MIT LifecycleStateMachine in src/Extensions/session/lifecycle.ts without altering Noise/Signal invariants.",
+      "implementation_status": "IMPLEMENTED",
+      "offline_verification_status": "PASSED",
+      "live_status": "NOT_TESTED",
+      "exposure": "DEFAULT",
+      "evidence_types": [
+        "UNIT_TEST",
+        "INTEGRATION_OFFLINE"
+      ],
+      "risk": "medium",
+      "related_features": [],
+      "tests": [
+        "tests/core/core-extensions.test.ts",
+        "tests/fault/invariants.test.ts",
+        "tests/integration/offline-transport.test.ts"
+      ],
+      "notes": []
+    },
+    {
+      "id": "TRN-TX-RELEASE-ON-CLOSE",
+      "canonical_name": "Release transaction storage when socket ends",
+      "category": "transport-connection",
+      "summary": "Cleanly close/release transaction storage handles and avoid AsyncLocalStorage leaks when socket shuts down.",
+      "upstream_status": "absent",
+      "candidates": [
+        {
+          "source_id": "U02",
+          "commit": "snapshot-2026-11-29",
+          "file": "PR #2911 (diffs/pr-2911.diff)",
+          "symbol": "end",
+          "license": "MIT",
+          "evidence": "Upstream open PR #2911",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "U02",
+          "commit": "snapshot-2026-11-29",
+          "file": "PR #2722",
+          "symbol": "addTransactionCapability",
+          "license": "MIT",
+          "evidence": "Upstream open PR #2722",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "selective-port",
+      "selected_candidate": "U02",
+      "reason": "Prevents resource/memory leaks across reconnects and multi-session lifecycles.",
+      "implementation_status": "IMPLEMENTED",
+      "offline_verification_status": "PASSED",
+      "live_status": "NOT_TESTED",
+      "exposure": "DEFAULT",
+      "evidence_types": [
+        "UNIT_TEST"
+      ],
+      "risk": "low",
+      "related_features": [],
+      "tests": [
+        "tests/core/upstream-patches.test.ts"
+      ],
+      "notes": []
+    },
+    {
+      "id": "TRN-WIN-HYBRID-PLATFORM",
+      "canonical_name": "Advertise WIN_HYBRID instead of retired WIN32 platform",
+      "category": "transport-connection",
+      "summary": "Platform registration enum using WIN_HYBRID in validate-connection.",
+      "upstream_status": "present",
+      "candidates": [
+        {
+          "source_id": "U01",
+          "commit": "bb0a87e0326ca8f882fe716c7ee42da362f73fc0",
+          "file": "src/Utils/validate-connection.ts",
+          "symbol": "getPlatformId",
+          "license": "MIT",
+          "evidence": "U01 master commit 0af2386292 (#2741)",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "upstream",
+      "selected_candidate": "U01",
+      "reason": "Already integrated in selected U01 master baseline.",
+      "implementation_status": "IMPLEMENTED",
+      "offline_verification_status": "PASSED",
+      "live_status": "NOT_TESTED",
+      "exposure": "DEFAULT",
+      "evidence_types": [
+        "SOURCE_ONLY",
+        "UNIT_TEST"
+      ],
+      "risk": "low",
+      "related_features": [],
+      "tests": [
+        "src/__tests__/binary/connection-deadlock.test.ts"
+      ],
+      "notes": []
+    },
+    {
+      "id": "TRN-OFFLINE-CATCHUP-LOOP",
+      "canonical_name": "Continue requesting offline batches until catch-up ends",
+      "category": "transport-connection",
+      "summary": "Continue offline stanza batch retrieval until server signals end of catch-up.",
+      "upstream_status": "absent",
+      "candidates": [
+        {
+          "source_id": "U02",
+          "commit": "snapshot-2026-11-29",
+          "file": "PR #2926 (diffs/pr-2926.diff)",
+          "symbol": "makeMessagesRecvSocket",
+          "license": "MIT",
+          "evidence": "Upstream open PR #2926",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "defer",
+      "selected_candidate": null,
+      "reason": "Defer direct core messages-recv mutation to Phase 1 live verification unless isolated regression test confirms exact stanza sequence.",
+      "implementation_status": "DEFERRED",
+      "offline_verification_status": "NOT_TESTED",
+      "live_status": "NOT_TESTED",
+      "exposure": "NOT_EXPORTED",
+      "evidence_types": [
+        "SOURCE_ONLY"
+      ],
+      "risk": "medium",
+      "related_features": [],
+      "tests": [],
+      "notes": []
+    },
+    {
+      "id": "AUTH-PAIRING-CREDS",
+      "canonical_name": "QR & pairing code registration + Noise credentials",
+      "category": "pairing-auth",
+      "summary": "Canonical registration state initialization, QR generation events, and 8-char phone pairing code generation.",
+      "upstream_status": "present",
+      "candidates": [
+        {
+          "source_id": "U01",
+          "commit": "bb0a87e0326ca8f882fe716c7ee42da362f73fc0",
+          "file": "src/Utils/auth-utils.ts",
+          "symbol": "initAuthCreds",
+          "license": "MIT",
+          "evidence": "Upstream baseline + auth-utils.test.ts",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "U02",
+          "commit": "snapshot-2026-11-29",
+          "file": "PR #2872",
+          "symbol": "requestPairingCode",
+          "license": "MIT",
+          "evidence": "Upstream open PR #2872",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "F06",
+          "commit": "npm:1.0.0",
+          "file": "lib/Extensions/pairing.js",
+          "symbol": "requestPairingCode",
+          "license": "MIT-unverified-origin",
+          "evidence": "MIT tarball, source 404",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "upstream",
+      "selected_candidate": "U01",
+      "reason": "Preserve U01 crypto/pairing primitives; keep PR #2872 under live verification review.",
+      "implementation_status": "IMPLEMENTED",
+      "offline_verification_status": "PASSED",
+      "live_status": "NOT_TESTED",
+      "exposure": "DEFAULT",
+      "evidence_types": [
+        "SOURCE_ONLY",
+        "UNIT_TEST"
+      ],
+      "risk": "low",
+      "related_features": [],
+      "tests": [
+        "src/__tests__/Utils/auth-utils.test.ts"
+      ],
+      "notes": []
+    },
+    {
+      "id": "AUTH-STORAGE-CONTRACT",
+      "canonical_name": "Typed transactional AuthStorageAdapter & atomic file store",
+      "category": "pairing-auth",
+      "summary": "Minimal typed storage contract with atomic temp-file+rename writes (0o600), path-traversal guard, transactional commit/rollback, optional AES-256-GCM encryption hook, and MemoryAuthAdapter/AtomicFileAuthAdapter.",
+      "upstream_status": "partial",
+      "candidates": [
+        {
+          "source_id": "U01",
+          "commit": "bb0a87e0326ca8f882fe716c7ee42da362f73fc0",
+          "file": "src/Utils/use-multi-file-auth-state.ts",
+          "symbol": "useMultiFileAuthState",
+          "license": "MIT",
+          "evidence": "Upstream multi-file JSON store",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "U02",
+          "commit": "snapshot-2026-11-29",
+          "file": "PR #2855 (diffs/pr-2855.diff)",
+          "symbol": "useMultiFileAuthState",
+          "license": "MIT",
+          "evidence": "Atomic file write PR",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "F03",
+          "commit": "b07993d7d2b3dbd64899d5251388d441f3dae0c4",
+          "file": "lib/Utils/use-single-file-auth-state.js",
+          "symbol": "useSingleFileAuthState",
+          "license": "MIT",
+          "evidence": "MIT compiled JS",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "F06",
+          "commit": "npm:1.0.0",
+          "file": "lib/Extensions/auth-adapter.js",
+          "symbol": "createAuthStateAdapter",
+          "license": "MIT-unverified-origin",
+          "evidence": "MIT tarball, source 404",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "independent-implementation",
+      "selected_candidate": null,
+      "reason": "Design clean MIT AuthStorageAdapter + AtomicFileAuthAdapter + MemoryAuthAdapter in src/Extensions/session/storage.ts with transactional rollback tests and atomic multi-file hardening.",
+      "implementation_status": "IMPLEMENTED",
+      "offline_verification_status": "PASSED",
+      "live_status": "NOT_TESTED",
+      "exposure": "DEFAULT",
+      "evidence_types": [
+        "UNIT_TEST",
+        "CONTRACT_TEST"
+      ],
+      "risk": "medium",
+      "related_features": [],
+      "tests": [
+        "tests/core/core-extensions.test.ts",
+        "tests/fault/invariants.test.ts"
+      ],
+      "notes": []
+    },
+    {
+      "id": "AUTH-PROTO-POLLUTION-GUARD",
+      "canonical_name": "Prototype-pollution safe SignalKeyStore maps",
+      "category": "pairing-auth",
+      "summary": "Use Object.create(null) maps inside addTransactionCapability cache and mutations to block __proto__ key poisoning.",
+      "upstream_status": "absent",
+      "candidates": [
+        {
+          "source_id": "F08",
+          "commit": "5b4a0f755e7f3035ab20593e258cb069c37e8476",
+          "file": "src/Utils/auth-utils.ts",
+          "symbol": "makeSignalDataSet / makeSignalDataMap",
+          "license": "MIT",
+          "evidence": "MIT F08 security fix",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "selective-port",
+      "selected_candidate": "F08",
+      "reason": "Clean MIT security hardening directly eliminating prototype-pollution vector.",
+      "implementation_status": "IMPLEMENTED",
+      "offline_verification_status": "PASSED",
+      "live_status": "NOT_TESTED",
+      "exposure": "DEFAULT",
+      "evidence_types": [
+        "STATIC_ANALYSIS",
+        "UNIT_TEST"
+      ],
+      "risk": "low",
+      "related_features": [],
+      "tests": [
+        "tests/core/upstream-patches.test.ts"
+      ],
+      "notes": []
+    },
+    {
+      "id": "ID-JID-NORMALIZATION",
+      "canonical_name": "Canonical JID decode, normalization & user comparison",
+      "category": "identity-addressing",
+      "summary": "Decode user/server/device/agent fields, strip device suffixes, and compare user identity safely via WABinary helpers.",
+      "upstream_status": "present",
+      "candidates": [
+        {
+          "source_id": "U01",
+          "commit": "bb0a87e0326ca8f882fe716c7ee42da362f73fc0",
+          "file": "src/WABinary/jid-utils.ts",
+          "symbol": "jidDecode / jidNormalizedUser / areJidsSameUser",
+          "license": "MIT",
+          "evidence": "Upstream core",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "F04",
+          "commit": "549dd53a76e458bcf903a841f887301d777634f1",
+          "file": "src/__tests__/binary/jid-utils.test.ts",
+          "symbol": "jid-utils tests",
+          "license": "MIT",
+          "evidence": "MIT F04",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "upstream",
+      "selected_candidate": "U01",
+      "reason": "Preserve U01 WABinary JID primitives.",
+      "implementation_status": "IMPLEMENTED",
+      "offline_verification_status": "PASSED",
+      "live_status": "NOT_TESTED",
+      "exposure": "DEFAULT",
+      "evidence_types": [
+        "SOURCE_ONLY",
+        "UNIT_TEST"
+      ],
+      "risk": "low",
+      "related_features": [],
+      "tests": [
+        "tests/fuzz/seeded-fuzz.test.ts"
+      ],
+      "notes": []
+    },
+    {
+      "id": "ID-PN-LID-ISOLATION",
+      "canonical_name": "Per-session isolated IdentityResolver & bounded PN/LID cache",
+      "category": "identity-addressing",
+      "summary": "Session-scoped PN<->LID resolver with bounded LRU/TTL cache, explicit invalidation, explicit unknown semantics (no guessing), and phone-redacted diagnostics.",
+      "upstream_status": "partial",
+      "candidates": [
+        {
+          "source_id": "U01",
+          "commit": "bb0a87e0326ca8f882fe716c7ee42da362f73fc0",
+          "file": "src/Signal/lid-mapping.ts",
+          "symbol": "LIDMappingStore",
+          "license": "MIT",
+          "evidence": "Upstream lid-mapping.test.ts",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "F05",
+          "commit": "09cdebced90f9fb7b49089d72c551cda3258b227",
+          "file": "src/identity/identity.ts",
+          "symbol": "IdentityMap / resolveOutboundAddress",
+          "license": "AGPL-3.0-only",
+          "evidence": "AGPL-3.0",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "U02",
+          "commit": "snapshot-2026-11-29",
+          "file": "PR #2902 (diffs/pr-2902.diff)",
+          "symbol": "assertSessions",
+          "license": "MIT",
+          "evidence": "Newly mapped LID session refresh",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "independent-implementation",
+      "selected_candidate": null,
+      "reason": "Keep U01 LIDMappingStore intact and add clean session-isolated IdentityResolver in src/Extensions/identity/.",
+      "implementation_status": "IMPLEMENTED",
+      "offline_verification_status": "PASSED",
+      "live_status": "NOT_TESTED",
+      "exposure": "DEFAULT",
+      "evidence_types": [
+        "UNIT_TEST"
+      ],
+      "risk": "medium",
+      "related_features": [],
+      "tests": [
+        "tests/core/core-extensions.test.ts",
+        "tests/fault/invariants.test.ts",
+        "src/__tests__/Signal/lid-mapping.test.ts"
+      ],
+      "notes": []
+    },
+    {
+      "id": "MSG-CORE-SEND-RECV",
+      "canonical_name": "Core text, quote, edit, delete, reaction, forward & receipts",
+      "category": "core-messaging",
+      "summary": "Standard message generation, encryption, delivery, edit/revoke, reactions, forwarding, and read/delivery receipts.",
+      "upstream_status": "present",
+      "candidates": [
+        {
+          "source_id": "U01",
+          "commit": "bb0a87e0326ca8f882fe716c7ee42da362f73fc0",
+          "file": "src/Utils/messages.ts",
+          "symbol": "generateWAMessageContent / generateForwardMessageContent",
+          "license": "MIT",
+          "evidence": "Upstream core + tests",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "U01",
+          "commit": "bb0a87e0326ca8f882fe716c7ee42da362f73fc0",
+          "file": "src/Socket/messages-send.ts",
+          "symbol": "sendMessage",
+          "license": "MIT",
+          "evidence": "Upstream core",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "upstream",
+      "selected_candidate": "U01",
+      "reason": "Preserve U01 core messaging.",
+      "implementation_status": "IMPLEMENTED",
+      "offline_verification_status": "PASSED",
+      "live_status": "NOT_TESTED",
+      "exposure": "DEFAULT",
+      "evidence_types": [
+        "SOURCE_ONLY",
+        "UNIT_TEST"
+      ],
+      "risk": "low",
+      "related_features": [],
+      "tests": [
+        "src/__tests__/Utils/process-message.test.ts",
+        "tests/messaging/builders.test.ts"
+      ],
+      "notes": []
+    },
+    {
+      "id": "MSG-EVENT-BUFFER-HARDENING",
+      "canonical_name": "Prototype-safe event-buffer & send-timestamp preservation",
+      "category": "core-messaging",
+      "summary": "Prevent prototype pollution in buffered maps (F08) and preserve original message send timestamps when absorbing buffered updates (U02 #2896).",
+      "upstream_status": "partial",
+      "candidates": [
+        {
+          "source_id": "U01",
+          "commit": "bb0a87e0326ca8f882fe716c7ee42da362f73fc0",
+          "file": "src/Utils/event-buffer.ts",
+          "symbol": "makeEventBuffer",
+          "license": "MIT",
+          "evidence": "Upstream core",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "F08",
+          "commit": "5b4a0f755e7f3035ab20593e258cb069c37e8476",
+          "file": "src/Utils/event-buffer.ts",
+          "symbol": "makeRecord",
+          "license": "MIT",
+          "evidence": "MIT F08 CodeQL fix + test",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "U02",
+          "commit": "snapshot-2026-11-29",
+          "file": "PR #2896 (diffs/pr-2896.diff)",
+          "symbol": "absorbUpdate",
+          "license": "MIT",
+          "evidence": "Upstream open PR #2896",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "selective-port",
+      "selected_candidate": "F08",
+      "reason": "Port F08 prototype-safe makeRecord cleanly; inspect and apply #2896 timestamp preservation if minimal and safe.",
+      "implementation_status": "IMPLEMENTED",
+      "offline_verification_status": "PASSED",
+      "live_status": "NOT_TESTED",
+      "exposure": "DEFAULT",
+      "evidence_types": [
+        "UNIT_TEST"
+      ],
+      "risk": "low",
+      "related_features": [],
+      "tests": [
+        "src/__tests__/Utils/event-buffer.test.ts",
+        "tests/core/upstream-patches.test.ts"
+      ],
+      "notes": []
+    },
+    {
+      "id": "MSG-KEEP-IN-CHAT",
+      "canonical_name": "Keep-in-chat (pin/unpin disappearing message) relay",
+      "category": "core-messaging",
+      "summary": "Build and relay KeepInChatMessage (KEEP_FOR_ALL / UNDO_KEEP_FOR_ALL) over existing WAProto schema.",
+      "upstream_status": "partial",
+      "candidates": [
+        {
+          "source_id": "F04",
+          "commit": "549dd53a76e458bcf903a841f887301d777634f1",
+          "file": "src/Utils/messages.ts",
+          "symbol": "generateWAMessageContent (keep)",
+          "license": "MIT",
+          "evidence": "MIT F04 + messages-keep.test.ts",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "selective-port",
+      "selected_candidate": "F04",
+      "reason": "Clean MIT implementation backed by WAProto.Message.KeepInChatMessage and unit test.",
+      "implementation_status": "IMPLEMENTED",
+      "offline_verification_status": "PASSED",
+      "live_status": "NOT_TESTED",
+      "exposure": "OPT_IN_EXPERIMENTAL",
+      "evidence_types": [
+        "UNIT_TEST",
+        "CONTRACT_TEST"
+      ],
+      "risk": "low",
+      "related_features": [],
+      "tests": [
+        "tests/messaging/builders.test.ts"
+      ],
+      "notes": []
+    },
+    {
+      "id": "MSG-BROADCAST-RELAY",
+      "canonical_name": "Broadcast list sender-key relay option",
+      "category": "core-messaging",
+      "summary": "Support explicit broadcastJidList recipient fanout for @broadcast JIDs without altering status behavior.",
+      "upstream_status": "absent",
+      "candidates": [
+        {
+          "source_id": "F04",
+          "commit": "549dd53a76e458bcf903a841f887301d777634f1",
+          "file": "src/Socket/messages-send.ts",
+          "symbol": "relayMessage (broadcastJidList)",
+          "license": "MIT",
+          "evidence": "MIT F04",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "selective-port",
+      "selected_candidate": "F04",
+      "reason": "Clean MIT fix scoped strictly to explicit broadcastJidList parameter.",
+      "implementation_status": "DEFERRED",
+      "offline_verification_status": "NOT_TESTED",
+      "live_status": "NOT_TESTED",
+      "exposure": "NOT_EXPORTED",
+      "evidence_types": [
+        "SOURCE_ONLY"
+      ],
+      "risk": "medium",
+      "related_features": [],
+      "tests": [],
+      "notes": []
+    },
+    {
+      "id": "MSG-POLL-VOTE-HELPER",
+      "canonical_name": "Poll creation & encrypted poll vote helper",
+      "category": "core-messaging",
+      "summary": "Poll creation builder + poll vote encryption/aggregation with decrypt-fail=hide safety.",
+      "upstream_status": "partial",
+      "candidates": [
+        {
+          "source_id": "U01",
+          "commit": "bb0a87e0326ca8f882fe716c7ee42da362f73fc0",
+          "file": "src/Utils/messages.ts",
+          "symbol": "getAggregateVotesInPollMessage",
+          "license": "MIT",
+          "evidence": "Upstream aggregation",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "U02",
+          "commit": "snapshot-2026-11-29",
+          "file": "PR #2870 / #2927",
+          "symbol": "sendMessage (pollVote)",
+          "license": "MIT",
+          "evidence": "Upstream open PRs",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "F06",
+          "commit": "npm:1.0.0",
+          "file": "lib/Extensions/poll-edits.js",
+          "symbol": "buildPollVote",
+          "license": "MIT-unverified-origin",
+          "evidence": "MIT tarball",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "independent-implementation",
+      "selected_candidate": null,
+      "reason": "Provide deterministic PollCreation builder + vote helper in src/Extensions/messaging/; mark live vote sending as OPT_IN_EXPERIMENTAL.",
+      "implementation_status": "IMPLEMENTED",
+      "offline_verification_status": "PASSED",
+      "live_status": "NOT_TESTED",
+      "exposure": "OPT_IN_EXPERIMENTAL",
+      "evidence_types": [
+        "UNIT_TEST",
+        "CONTRACT_TEST"
+      ],
+      "risk": "medium",
+      "related_features": [],
+      "tests": [
+        "tests/messaging/builders.test.ts"
+      ],
+      "notes": []
+    },
+    {
+      "id": "MSG-EPHEMERAL-VIEWONCE-INTEGRITY",
+      "canonical_name": "Preserve view-once & ephemeral privacy semantics",
+      "category": "core-messaging",
+      "summary": "Respect viewOnce/ephemeral flags and tag view-once sends cleanly; strictly forbid view-once bypass or silent retention helpers.",
+      "upstream_status": "present",
+      "candidates": [
+        {
+          "source_id": "U01",
+          "commit": "bb0a87e0326ca8f882fe716c7ee42da362f73fc0",
+          "file": "src/Utils/messages.ts",
+          "symbol": "generateWAMessageContent",
+          "license": "MIT",
+          "evidence": "Upstream core",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "U02",
+          "commit": "snapshot-2026-11-29",
+          "file": "PR #2837",
+          "symbol": "relayMessage (viewOnce meta)",
+          "license": "MIT",
+          "evidence": "Upstream PR #2837",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "upstream",
+      "selected_candidate": "U01",
+      "reason": "Enforce privacy preservation; reject any view-once bypass capability.",
+      "implementation_status": "IMPLEMENTED",
+      "offline_verification_status": "PASSED",
+      "live_status": "NOT_TESTED",
+      "exposure": "DEFAULT",
+      "evidence_types": [
+        "UNIT_TEST"
+      ],
+      "risk": "low",
+      "related_features": [],
+      "tests": [
+        "tests/messaging/builders.test.ts"
+      ],
+      "notes": []
+    },
+    {
+      "id": "RICH-NATIVE-FLOW-BUTTONS",
+      "canonical_name": "Native Flow quick-reply, CTA URL/copy/call, list, location, address & flow builders",
+      "category": "rich-interactive",
+      "summary": "Deterministic builders producing WAProto InteractiveMessage / NativeFlowMessage payloads (and optional <biz> addon metadata) with strict field/length/count bounds.",
+      "upstream_status": "absent",
+      "candidates": [
+        {
+          "source_id": "F04",
+          "commit": "549dd53a76e458bcf903a841f887301d777634f1",
+          "file": "src/Utils/messages.ts",
+          "symbol": "generateWAMessageContent (buttons/list/interactive)",
+          "license": "MIT",
+          "evidence": "MIT F04 + 577-line messages-buttons.test.ts",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "U02",
+          "commit": "snapshot-2026-11-29",
+          "file": "PR #2933 (diffs/pr-2933.diff)",
+          "symbol": "generateWAMessageContent",
+          "license": "MIT",
+          "evidence": "MIT PR by RikPrmna",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "F01",
+          "commit": "85683979188851789af85f0aec609bd3ca03cc41",
+          "file": "src/Builders/index.js",
+          "symbol": "Button",
+          "license": "GPL-3.0",
+          "evidence": "GPL-3.0",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "F02",
+          "commit": "a8f212d3cc6f3721d972f7585c855df56a841bdd",
+          "file": "lib/Builders/Button.js",
+          "symbol": "Button",
+          "license": "GPL-3.0-or-later",
+          "evidence": "GPL-3.0-or-later",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "F06",
+          "commit": "npm:1.0.0",
+          "file": "lib/Extensions/builders.js",
+          "symbol": "buildInteractiveButtons",
+          "license": "MIT-unverified-origin",
+          "evidence": "MIT tarball, source 404",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "combine-complementary",
+      "selected_candidate": "F04",
+      "reason": "Adopt F04 MIT native-flow schema mapping + <biz> node helper, wrapped in pure deterministic ZoBaileys builders in src/Extensions/messaging/ with strict validation and pre-send semantic text fallback.",
+      "implementation_status": "IMPLEMENTED",
+      "offline_verification_status": "PASSED",
+      "live_status": "NOT_TESTED",
+      "exposure": "OPT_IN_EXPERIMENTAL",
+      "evidence_types": [
+        "UNIT_TEST",
+        "CONTRACT_TEST",
+        "BENCHMARK"
+      ],
+      "risk": "medium",
+      "related_features": [],
+      "tests": [
+        "tests/messaging/builders.test.ts",
+        "tests/fuzz/seeded-fuzz.test.ts"
+      ],
+      "notes": []
+    },
+    {
+      "id": "RICH-CAROUSEL",
+      "canonical_name": "Interactive carousel message builder (extended card headers & footer audio)",
+      "category": "rich-interactive",
+      "summary": "Build multi-card InteractiveMessage.CarouselMessage with text/image/video/document/location/product headers and strict card/button limits.",
+      "upstream_status": "absent",
+      "candidates": [
+        {
+          "source_id": "F04",
+          "commit": "549dd53a76e458bcf903a841f887301d777634f1",
+          "file": "src/Types/Message.ts / src/Utils/messages.ts",
+          "symbol": "CarouselInfo / CarouselCardInfo",
+          "license": "MIT",
+          "evidence": "MIT F04 + unit tests",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "F01",
+          "commit": "85683979188851789af85f0aec609bd3ca03cc41",
+          "file": "src/Builders/index.js",
+          "symbol": "Carousel",
+          "license": "GPL-3.0",
+          "evidence": "GPL-3.0",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "F02",
+          "commit": "a8f212d3cc6f3721d972f7585c855df56a841bdd",
+          "file": "lib/Builders/Carousel.js",
+          "symbol": "Carousel",
+          "license": "GPL-3.0-or-later",
+          "evidence": "GPL-3.0-or-later",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "combine-complementary",
+      "selected_candidate": "F04",
+      "reason": "Use F04 MIT carousel structure + ZoBaileys pure builder validation (bounded card count 1..10, safe URL validation, text fallback).",
+      "implementation_status": "IMPLEMENTED",
+      "offline_verification_status": "PASSED",
+      "live_status": "NOT_TESTED",
+      "exposure": "OPT_IN_EXPERIMENTAL",
+      "evidence_types": [
+        "UNIT_TEST",
+        "CONTRACT_TEST",
+        "BENCHMARK"
+      ],
+      "risk": "medium",
+      "related_features": [],
+      "tests": [
+        "tests/messaging/builders.test.ts"
+      ],
+      "notes": []
+    },
+    {
+      "id": "RICH-ALBUM-CONTAINER",
+      "canonical_name": "Multi-media album container builder",
+      "category": "rich-interactive",
+      "summary": "Deterministic builder for WAProto.Message.AlbumMessage associating child image/video items.",
+      "upstream_status": "absent",
+      "candidates": [
+        {
+          "source_id": "F07",
+          "commit": "1c21e1a863a17664a17c074a3d99f4fb5a9a39b4",
+          "file": "lib/Builders/Album.js",
+          "symbol": "Album",
+          "license": "MIT-quarantined",
+          "evidence": "MIT-quarantined",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "F05",
+          "commit": "09cdebced90f9fb7b49089d72c551cda3258b227",
+          "file": "src/services/rich-message.ts",
+          "symbol": "buildAlbum",
+          "license": "AGPL-3.0-only",
+          "evidence": "AGPL-3.0",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "U01",
+          "commit": "bb0a87e0326ca8f882fe716c7ee42da362f73fc0",
+          "file": "WAProto/WAProto.proto:2162",
+          "symbol": "AlbumMessage",
+          "license": "MIT",
+          "evidence": "Schema present in U01",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "independent-implementation",
+      "selected_candidate": null,
+      "reason": "Independently build schema-validated AlbumMessage container in src/Extensions/messaging/ from U01 WAProto.proto (avoid F07 quarantined code).",
+      "implementation_status": "IMPLEMENTED",
+      "offline_verification_status": "PASSED",
+      "live_status": "NOT_TESTED",
+      "exposure": "OPT_IN_EXPERIMENTAL",
+      "evidence_types": [
+        "UNIT_TEST",
+        "CONTRACT_TEST"
+      ],
+      "risk": "medium",
+      "related_features": [],
+      "tests": [
+        "tests/messaging/builders.test.ts"
+      ],
+      "notes": []
+    },
+    {
+      "id": "RICH-AI-RICH-RESPONSE",
+      "canonical_name": "AI Rich response builder (text, code, table, latex, map, grid)",
+      "category": "rich-interactive",
+      "summary": "Build schema-backed WAProto.AIRichResponseMessage submessages without forging bot verification proofs.",
+      "upstream_status": "absent",
+      "candidates": [
+        {
+          "source_id": "U01",
+          "commit": "bb0a87e0326ca8f882fe716c7ee42da362f73fc0",
+          "file": "WAProto/WAProto.proto:187",
+          "symbol": "AIRichResponseMessage",
+          "license": "MIT",
+          "evidence": "Schema present in U01",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "F06",
+          "commit": "npm:1.0.0",
+          "file": "lib/Extensions/rich-response.js",
+          "symbol": "buildAIRichResponse",
+          "license": "MIT-unverified-origin",
+          "evidence": "MIT tarball, source 404",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "F03",
+          "commit": "b07993d7d2b3dbd64899d5251388d441f3dae0c4",
+          "file": "lib/Utils/rich-message-utils.js",
+          "symbol": "prepareRichResponseMessage",
+          "license": "MIT",
+          "evidence": "MIT compiled JS; injects fake verificationMetadata.proofs",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "F01",
+          "commit": "85683979188851789af85f0aec609bd3ca03cc41",
+          "file": "src/Utils/rich-messages.js",
+          "symbol": "sendRichMessage",
+          "license": "GPL-3.0",
+          "evidence": "GPL-3.0",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "independent-implementation",
+      "selected_candidate": null,
+      "reason": "Independently implement clean AIRichResponseMessage builder in src/Extensions/messaging/ without spoofing verification proofs (reject F03 proof injection).",
+      "implementation_status": "IMPLEMENTED",
+      "offline_verification_status": "PASSED",
+      "live_status": "NOT_TESTED",
+      "exposure": "OPT_IN_EXPERIMENTAL",
+      "evidence_types": [
+        "UNIT_TEST",
+        "CONTRACT_TEST"
+      ],
+      "risk": "medium",
+      "related_features": [],
+      "tests": [
+        "tests/messaging/builders.test.ts"
+      ],
+      "notes": []
+    },
+    {
+      "id": "RICH-SEMANTIC-FALLBACK",
+      "canonical_name": "Pre-send caller-approved semantic fallback",
+      "category": "rich-interactive",
+      "summary": "Convert unsupported/unbuildable rich messages into readable plain-text equivalents before sending, reporting fallback metadata; never auto-resend after ambiguous timeouts.",
+      "upstream_status": "absent",
+      "candidates": [
+        {
+          "source_id": "F05",
+          "commit": "09cdebced90f9fb7b49089d72c551cda3258b227",
+          "file": "src/services/unsupported.ts",
+          "symbol": "fallback",
+          "license": "AGPL-3.0-only",
+          "evidence": "AGPL-3.0 conceptual pattern",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "independent-implementation",
+      "selected_candidate": null,
+      "reason": "Implement pure pre-send fallback policy in src/Extensions/messaging/ returning { payload, usedFallback, fallbackReason, featureId }.",
+      "implementation_status": "IMPLEMENTED",
+      "offline_verification_status": "PASSED",
+      "live_status": "NOT_TESTED",
+      "exposure": "DEFAULT",
+      "evidence_types": [
+        "UNIT_TEST"
+      ],
+      "risk": "low",
+      "related_features": [],
+      "tests": [
+        "tests/messaging/builders.test.ts",
+        "tests/fault/invariants.test.ts"
+      ],
+      "notes": []
+    },
+    {
+      "id": "MED-CORE-CRYPT-STREAM",
+      "canonical_name": "Encrypted media stream upload/download & URL placeholder fix",
+      "category": "media",
+      "summary": "HKDF media key expansion, AES-CBC encrypt/decrypt streams, and avoiding a.whatsapp.net placeholder host.",
+      "upstream_status": "present",
+      "candidates": [
+        {
+          "source_id": "U01",
+          "commit": "bb0a87e0326ca8f882fe716c7ee42da362f73fc0",
+          "file": "src/Utils/messages-media.ts",
+          "symbol": "encryptedStream / downloadContentFromMessage",
+          "license": "MIT",
+          "evidence": "U01 baseline + commit a5c3ee753f (#2900)",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "U02",
+          "commit": "snapshot-2026-11-29",
+          "file": "PR #2923 (diffs/pr-2923.diff)",
+          "symbol": "downloadStream",
+          "license": "MIT",
+          "evidence": "Pipeline error forwarding",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "upstream",
+      "selected_candidate": "U01",
+      "reason": "Preserve U01 media crypto + #2900 fix; inspect #2923 pipeline fix.",
+      "implementation_status": "IMPLEMENTED",
+      "offline_verification_status": "PASSED",
+      "live_status": "NOT_TESTED",
+      "exposure": "DEFAULT",
+      "evidence_types": [
+        "UNIT_TEST"
+      ],
+      "risk": "low",
+      "related_features": [],
+      "tests": [
+        "src/__tests__/Utils/messages-media.test.ts",
+        "src/__tests__/Utils/messages-media-download.test.ts",
+        "tests/core/upstream-patches.test.ts"
+      ],
+      "notes": []
+    },
+    {
+      "id": "MED-EXECFILE-REDOS-HARDENING",
+      "canonical_name": "Eliminate shell exec & base64 padding ReDoS in media utils",
+      "category": "media",
+      "summary": "Replace child_process.exec with execFile and remove quadratic regex in encodeBase64EncodedStringForUpload.",
+      "upstream_status": "absent",
+      "candidates": [
+        {
+          "source_id": "F08",
+          "commit": "5b4a0f755e7f3035ab20593e258cb069c37e8476",
+          "file": "src/Utils/messages-media.ts",
+          "symbol": "execFile / encodeBase64EncodedStringForUpload",
+          "license": "MIT",
+          "evidence": "MIT F08 security fix + test",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "selective-port",
+      "selected_candidate": "F08",
+      "reason": "Direct MIT security hardening from F08 with unit regression test.",
+      "implementation_status": "IMPLEMENTED",
+      "offline_verification_status": "PASSED",
+      "live_status": "NOT_TESTED",
+      "exposure": "DEFAULT",
+      "evidence_types": [
+        "STATIC_ANALYSIS",
+        "UNIT_TEST"
+      ],
+      "risk": "low",
+      "related_features": [],
+      "tests": [
+        "tests/core/upstream-patches.test.ts"
+      ],
+      "notes": []
+    },
+    {
+      "id": "MED-SSRF-BOUNDED-FETCH",
+      "canonical_name": "SSRF-safe URL validator & bounded streaming media fetcher",
+      "category": "media",
+      "summary": "Validate URL schemes, resolve DNS, reject loopback/private/link-local/CGNAT/metadata IPs across redirects, enforce maxBytes/timeout/AbortSignal/concurrency, and guarantee temp-file cleanup.",
+      "upstream_status": "absent",
+      "candidates": [
+        {
+          "source_id": "F01",
+          "commit": "85683979188851789af85f0aec609bd3ca03cc41",
+          "file": "src/Builders/index.js:139",
+          "symbol": "fetchBuffer",
+          "license": "GPL-3.0",
+          "evidence": "Unbounded raw fetch \u2014 rejected",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "independent-implementation",
+      "selected_candidate": null,
+      "reason": "Build dedicated SSRF-safe bounded fetcher in src/Extensions/media/ to mitigate SSRF risks (including link-preview-js CVEs).",
+      "implementation_status": "IMPLEMENTED",
+      "offline_verification_status": "PASSED",
+      "live_status": "NOT_TESTED",
+      "exposure": "DEFAULT",
+      "evidence_types": [
+        "UNIT_TEST"
+      ],
+      "risk": "low",
+      "related_features": [],
+      "tests": [
+        "tests/media/media-safety.test.ts",
+        "tests/fault/invariants.test.ts",
+        "tests/fuzz/seeded-fuzz.test.ts"
+      ],
+      "notes": []
+    },
+    {
+      "id": "MED-AUDIO-NORM-WAVEFORM",
+      "canonical_name": "Optional audio normalization & graceful optional peer-dep media wrappers",
+      "category": "media",
+      "summary": "Optional OGG/Opus normalization and waveform/thumbnail helpers that degrade cleanly when sharp/jimp/audio-decode/ffmpeg are absent.",
+      "upstream_status": "partial",
+      "candidates": [
+        {
+          "source_id": "F04",
+          "commit": "549dd53a76e458bcf903a841f887301d777634f1",
+          "file": "src/Utils/messages-media.ts",
+          "symbol": "normalizeAudio / toAudio",
+          "license": "MIT",
+          "evidence": "MIT F04 + messages-audio-normalize.test.ts",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "F06",
+          "commit": "npm:1.0.0",
+          "file": "lib/Extensions/sound-sticker.js",
+          "symbol": "buildSoundSticker",
+          "license": "MIT-unverified-origin",
+          "evidence": "MIT tarball",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "combine-complementary",
+      "selected_candidate": "F04",
+      "reason": "Provide optional-peer-safe media helpers in src/Extensions/media/ and clean compatibility with F04 normalizeAudio option.",
+      "implementation_status": "IMPLEMENTED",
+      "offline_verification_status": "PARTIAL",
+      "live_status": "NOT_TESTED",
+      "exposure": "OPT_IN_EXPERIMENTAL",
+      "evidence_types": [
+        "UNIT_TEST"
+      ],
+      "risk": "low",
+      "related_features": [],
+      "tests": [
+        "tests/media/media-safety.test.ts"
+      ],
+      "notes": []
+    },
+    {
+      "id": "MED-STICKER-PACK",
+      "canonical_name": "Sticker pack metadata & builder",
+      "category": "media",
+      "summary": "Build sticker pack metadata/message payloads where schema-supported, bounded by size/count.",
+      "upstream_status": "absent",
+      "candidates": [
+        {
+          "source_id": "F01",
+          "commit": "85683979188851789af85f0aec609bd3ca03cc41",
+          "file": "src/Utils/sticker-pack.js",
+          "symbol": "prepareStickerPack",
+          "license": "GPL-3.0",
+          "evidence": "GPL-3.0",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "F06",
+          "commit": "npm:1.0.0",
+          "file": "lib/Extensions/sticker-pack.js",
+          "symbol": "buildStickerPack",
+          "license": "MIT-unverified-origin",
+          "evidence": "MIT tarball, source 404",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "U01",
+          "commit": "bb0a87e0326ca8f882fe716c7ee42da362f73fc0",
+          "file": "WAProto/WAProto.proto",
+          "symbol": "StickerPackMessage",
+          "license": "MIT",
+          "evidence": "Schema in U01",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "independent-implementation",
+      "selected_candidate": null,
+      "reason": "Independently implement StickerPackMessage builder from U01 WAProto schema with strict sticker limits.",
+      "implementation_status": "IMPLEMENTED",
+      "offline_verification_status": "PASSED",
+      "live_status": "NOT_TESTED",
+      "exposure": "OPT_IN_EXPERIMENTAL",
+      "evidence_types": [
+        "UNIT_TEST",
+        "CONTRACT_TEST"
+      ],
+      "risk": "low",
+      "related_features": [],
+      "tests": [
+        "tests/messaging/builders.test.ts"
+      ],
+      "notes": []
+    },
+    {
+      "id": "GRP-CORE-COMMUNITY",
+      "canonical_name": "Group & community metadata, membership & announcement operations",
+      "category": "group-community",
+      "summary": "Group create/update/participants/invite and community linking/announcement management.",
+      "upstream_status": "present",
+      "candidates": [
+        {
+          "source_id": "U01",
+          "commit": "bb0a87e0326ca8f882fe716c7ee42da362f73fc0",
+          "file": "src/Socket/groups.ts / src/Socket/communities.ts",
+          "symbol": "makeGroupsSocket / makeCommunitiesSocket",
+          "license": "MIT",
+          "evidence": "Upstream core + groups.test.ts",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "upstream",
+      "selected_candidate": "U01",
+      "reason": "Preserve U01 group & community sockets.",
+      "implementation_status": "IMPLEMENTED",
+      "offline_verification_status": "PASSED",
+      "live_status": "NOT_TESTED",
+      "exposure": "DEFAULT",
+      "evidence_types": [
+        "UNIT_TEST"
+      ],
+      "risk": "low",
+      "related_features": [],
+      "tests": [
+        "src/__tests__/Socket/groups.test.ts"
+      ],
+      "notes": []
+    },
+    {
+      "id": "GRP-ROLE-PERMISSION-VALIDATOR",
+      "canonical_name": "Role-aware group/community permission & history-bundle helpers",
+      "category": "group-community",
+      "summary": "Pure validators checking admin/superadmin/owner permissions before group actions, plus group history bundle schema/helper inspection (U02 #2936).",
+      "upstream_status": "absent",
+      "candidates": [
+        {
+          "source_id": "U02",
+          "commit": "snapshot-2026-11-29",
+          "file": "PR #2936 (diffs/pr-2936.diff)",
+          "symbol": "messageHistoryBundle",
+          "license": "MIT",
+          "evidence": "Upstream open PR #2936",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "F02",
+          "commit": "a8f212d3cc6f3721d972f7585c855df56a841bdd",
+          "file": "lib/Utils/group-op-guard.js",
+          "symbol": "guard",
+          "license": "GPL-3.0-or-later",
+          "evidence": "GPL-3.0",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "independent-implementation",
+      "selected_candidate": null,
+      "reason": "Implement pure role/permission validator & community-relation helper in src/Extensions/protocol/groups.ts.",
+      "implementation_status": "IMPLEMENTED",
+      "offline_verification_status": "PASSED",
+      "live_status": "NOT_TESTED",
+      "exposure": "OPT_IN_EXPERIMENTAL",
+      "evidence_types": [
+        "UNIT_TEST"
+      ],
+      "risk": "low",
+      "related_features": [],
+      "tests": [
+        "tests/domain/protocol-domain.test.ts"
+      ],
+      "notes": []
+    },
+    {
+      "id": "CH-NEWSLETTER-EXPLICIT",
+      "canonical_name": "Explicit caller-initiated newsletter/channel operations",
+      "category": "status-newsletter-channels",
+      "summary": "Explicit create/query/follow/unfollow/mute/react/invite builders and helpers \u2014 strictly caller-invoked, zero auto-follow.",
+      "upstream_status": "partial",
+      "candidates": [
+        {
+          "source_id": "U01",
+          "commit": "bb0a87e0326ca8f882fe716c7ee42da362f73fc0",
+          "file": "src/Socket/newsletter.ts",
+          "symbol": "makeNewsletterSocket",
+          "license": "MIT",
+          "evidence": "Upstream core",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "F06",
+          "commit": "npm:1.0.0",
+          "file": "lib/Extensions/channels.js / newsletter-invites.js",
+          "symbol": "resolveChannelJid / parseNewsletterInvite",
+          "license": "MIT-unverified-origin",
+          "evidence": "MIT tarball, source 404",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "F07",
+          "commit": "1c21e1a863a17664a17c074a3d99f4fb5a9a39b4",
+          "file": "lib/Socket/newsletter.js:220-311",
+          "symbol": "triggerAutoFollow",
+          "license": "MIT-quarantined",
+          "evidence": "QUARANTINED hidden auto-follow",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "independent-implementation",
+      "selected_candidate": null,
+      "reason": "Keep U01 explicit newsletter socket and add pure invite/channel link parser + explicit query helpers in src/Extensions/protocol/channels.ts. Explicitly reject F07 auto-follow.",
+      "implementation_status": "IMPLEMENTED",
+      "offline_verification_status": "PASSED",
+      "live_status": "NOT_TESTED",
+      "exposure": "OPT_IN_EXPERIMENTAL",
+      "evidence_types": [
+        "UNIT_TEST"
+      ],
+      "risk": "low",
+      "related_features": [],
+      "tests": [
+        "tests/domain/protocol-domain.test.ts"
+      ],
+      "notes": []
+    },
+    {
+      "id": "CH-STATUS-SCOPED-PUBLICATION",
+      "canonical_name": "Status publication helpers & scoped session awareness",
+      "category": "status-newsletter-channels",
+      "summary": "Validate status@broadcast recipient lists, media/text payloads, and preserve scoped session boundaries.",
+      "upstream_status": "partial",
+      "candidates": [
+        {
+          "source_id": "U01",
+          "commit": "bb0a87e0326ca8f882fe716c7ee42da362f73fc0",
+          "file": "src/Socket/messages-send.ts",
+          "symbol": "relayMessage (status@broadcast)",
+          "license": "MIT",
+          "evidence": "Upstream core",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "U02",
+          "commit": "snapshot-2026-11-29",
+          "file": "PR #2904 (diffs/pr-2904.diff)",
+          "symbol": "relayMessage",
+          "license": "MIT",
+          "evidence": "Scoped sessions for status",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "independent-implementation",
+      "selected_candidate": null,
+      "reason": "Provide explicit status payload builder/validator in src/Extensions/protocol/status.ts.",
+      "implementation_status": "IMPLEMENTED",
+      "offline_verification_status": "PASSED",
+      "live_status": "NOT_TESTED",
+      "exposure": "OPT_IN_EXPERIMENTAL",
+      "evidence_types": [
+        "UNIT_TEST"
+      ],
+      "risk": "medium",
+      "related_features": [],
+      "tests": [
+        "tests/domain/protocol-domain.test.ts"
+      ],
+      "notes": []
+    },
+    {
+      "id": "BIZ-PRIVACY-PROFILES",
+      "canonical_name": "Contacts, business profile/catalog, privacy settings & URL check hardening",
+      "category": "contacts-business-privacy",
+      "summary": "Business profile/product queries, privacy settings, and strict hostname validation for WhatsApp media URLs.",
+      "upstream_status": "partial",
+      "candidates": [
+        {
+          "source_id": "U01",
+          "commit": "bb0a87e0326ca8f882fe716c7ee42da362f73fc0",
+          "file": "src/Socket/business.ts / src/Socket/chats.ts",
+          "symbol": "makeBusinessSocket / makeChatsSocket",
+          "license": "MIT",
+          "evidence": "Upstream core",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "F08",
+          "commit": "5b4a0f755e7f3035ab20593e258cb069c37e8476",
+          "file": "src/Utils/business.ts",
+          "symbol": "uploadingNecessaryImages",
+          "license": "MIT",
+          "evidence": "MIT F08 hostname validation fix",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "U02",
+          "commit": "snapshot-2026-11-29",
+          "file": "PR #2914 (diffs/pr-2914.diff)",
+          "symbol": "UsyncBotProfileProtocol",
+          "license": "MIT",
+          "evidence": "Bot profile node parsing",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "selective-port",
+      "selected_candidate": "F08",
+      "reason": "Preserve U01 business/privacy sockets + apply F08 exact hostname check; add typed query/privacy validation helpers.",
+      "implementation_status": "IMPLEMENTED",
+      "offline_verification_status": "PASSED",
+      "live_status": "NOT_TESTED",
+      "exposure": "DEFAULT",
+      "evidence_types": [
+        "STATIC_ANALYSIS",
+        "UNIT_TEST"
+      ],
+      "risk": "low",
+      "related_features": [],
+      "tests": [
+        "src/__tests__/Socket/chats.test.ts"
+      ],
+      "notes": []
+    },
+    {
+      "id": "BIZ-PAYMENT-ORDER-DISPLAY",
+      "canonical_name": "Schema-backed order/payment display message builders (no execution)",
+      "category": "contacts-business-privacy",
+      "summary": "Build WAProto OrderMessage / Invoice / RequestPayment display structures only; explicitly do NOT fabricate payment execution.",
+      "upstream_status": "partial",
+      "candidates": [
+        {
+          "source_id": "U01",
+          "commit": "bb0a87e0326ca8f882fe716c7ee42da362f73fc0",
+          "file": "WAProto/WAProto.proto",
+          "symbol": "OrderMessage / RequestPaymentMessage",
+          "license": "MIT",
+          "evidence": "Schema in U01",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "F02",
+          "commit": "a8f212d3cc6f3721d972f7585c855df56a841bdd",
+          "file": "lib/Utils/payment-messages.js",
+          "symbol": "payment",
+          "license": "GPL-3.0-or-later",
+          "evidence": "GPL-3.0",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "F05",
+          "commit": "09cdebced90f9fb7b49089d72c551cda3258b227",
+          "file": "src/services/payment.ts",
+          "symbol": "payment",
+          "license": "AGPL-3.0-only",
+          "evidence": "AGPL-3.0",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "independent-implementation",
+      "selected_candidate": null,
+      "reason": "Provide pure schema-validated order/payment-request message builder in src/Extensions/messaging/ without claiming payment execution.",
+      "implementation_status": "IMPLEMENTED",
+      "offline_verification_status": "PASSED",
+      "live_status": "NOT_TESTED",
+      "exposure": "OPT_IN_EXPERIMENTAL",
+      "evidence_types": [
+        "UNIT_TEST",
+        "CONTRACT_TEST"
+      ],
+      "risk": "medium",
+      "related_features": [],
+      "tests": [
+        "tests/messaging/builders.test.ts"
+      ],
+      "notes": []
+    },
+    {
+      "id": "CALL-SIGNALING-SAFE",
+      "canonical_name": "Call signaling parser & explicit call rejection helper",
+      "category": "calling",
+      "summary": "Parse incoming call offer/terminate/timeout events cleanly and build explicit rejectCall stanzas; exclude unreviewed VoIP WASM media engines.",
+      "upstream_status": "partial",
+      "candidates": [
+        {
+          "source_id": "U01",
+          "commit": "bb0a87e0326ca8f882fe716c7ee42da362f73fc0",
+          "file": "src/Socket/chats.ts / src/Socket/messages-recv.ts",
+          "symbol": "rejectCall / call events",
+          "license": "MIT",
+          "evidence": "Upstream signaling",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "U02",
+          "commit": "snapshot-2026-11-29",
+          "file": "PR #2929 (diffs/pr-2929.diff)",
+          "symbol": "handleCall",
+          "license": "MIT",
+          "evidence": "Keep caller PN across timeout->terminate",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "F02",
+          "commit": "a8f212d3cc6f3721d972f7585c855df56a841bdd",
+          "file": "lib/VoIP/index.js",
+          "symbol": "VoIP",
+          "license": "GPL-3.0-or-later",
+          "evidence": "QUARANTINED unreviewed WASM + eval",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "F07",
+          "commit": "1c21e1a863a17664a17c074a3d99f4fb5a9a39b4",
+          "file": "lib/VoIP/index.js",
+          "symbol": "VoIP",
+          "license": "MIT-quarantined",
+          "evidence": "QUARANTINED unreviewed WASM + vm.runInContext",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "independent-implementation",
+      "selected_candidate": null,
+      "reason": "Implement pure typed call signaling event parser & summary helper in src/Extensions/protocol/calling.ts; quarantine and reject all F02/F07 VoIP WASM engines.",
+      "implementation_status": "IMPLEMENTED",
+      "offline_verification_status": "PASSED",
+      "live_status": "NOT_TESTED",
+      "exposure": "OPT_IN_EXPERIMENTAL",
+      "evidence_types": [
+        "UNIT_TEST"
+      ],
+      "risk": "low",
+      "related_features": [],
+      "tests": [
+        "tests/domain/protocol-domain.test.ts"
+      ],
+      "notes": []
+    },
+    {
+      "id": "STR-APPSTATE-HISTORY",
+      "canonical_name": "App-state LTHash sync & history sync decoding",
+      "category": "storage-sync",
+      "summary": "App-state patch mac/LTHash verification and HistorySync protobuf decoding.",
+      "upstream_status": "present",
+      "candidates": [
+        {
+          "source_id": "U01",
+          "commit": "bb0a87e0326ca8f882fe716c7ee42da362f73fc0",
+          "file": "src/Utils/chat-utils.ts / src/Utils/history.ts",
+          "symbol": "processSyncAction / downloadAndProcessHistorySyncNotification",
+          "license": "MIT",
+          "evidence": "Upstream core + resilience tests",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "upstream",
+      "selected_candidate": "U01",
+      "reason": "Preserve U01 app-state and history sync logic.",
+      "implementation_status": "IMPLEMENTED",
+      "offline_verification_status": "PASSED",
+      "live_status": "NOT_TESTED",
+      "exposure": "DEFAULT",
+      "evidence_types": [
+        "UNIT_TEST"
+      ],
+      "risk": "low",
+      "related_features": [],
+      "tests": [
+        "src/__tests__/Utils/history.test.ts",
+        "src/__tests__/Utils/app-state-sync-resilience.test.ts"
+      ],
+      "notes": []
+    },
+    {
+      "id": "STR-EVENT-DEDUP",
+      "canonical_name": "Per-session bounded TTL event/message deduplicator",
+      "category": "storage-sync",
+      "summary": "Idempotent bounded TTL deduplication cache keyed per session and message/event key without dropping distinct legitimate updates.",
+      "upstream_status": "absent",
+      "candidates": [
+        {
+          "source_id": "F02",
+          "commit": "a8f212d3cc6f3721d972f7585c855df56a841bdd",
+          "file": "lib/Utils/message-dedupe.js",
+          "symbol": "dedupe",
+          "license": "GPL-3.0-or-later",
+          "evidence": "GPL-3.0",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "F05",
+          "commit": "09cdebced90f9fb7b49089d72c551cda3258b227",
+          "file": "src/store/bounded-map.ts",
+          "symbol": "BoundedMap",
+          "license": "AGPL-3.0-only",
+          "evidence": "AGPL-3.0",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "independent-implementation",
+      "selected_candidate": null,
+      "reason": "Build pure session-scoped EventDeduplicator in src/Extensions/session/dedup.ts.",
+      "implementation_status": "IMPLEMENTED",
+      "offline_verification_status": "PASSED",
+      "live_status": "NOT_TESTED",
+      "exposure": "DEFAULT",
+      "evidence_types": [
+        "UNIT_TEST",
+        "BENCHMARK"
+      ],
+      "risk": "low",
+      "related_features": [],
+      "tests": [
+        "tests/core/core-extensions.test.ts",
+        "tests/fault/invariants.test.ts"
+      ],
+      "notes": []
+    },
+    {
+      "id": "PRO-WAPROTO-CANONICAL",
+      "canonical_name": "Canonical WAProto schema, bindings & generator cwd fix",
+      "category": "protocol-schema",
+      "summary": "WAProto.proto + pbjs/pbts generated ESM JS/TS bindings + fast BigInt Long helpers + working-dir-independent GenerateStatics.sh.",
+      "upstream_status": "present",
+      "candidates": [
+        {
+          "source_id": "U01",
+          "commit": "bb0a87e0326ca8f882fe716c7ee42da362f73fc0",
+          "file": "WAProto/WAProto.proto / WAProto/fix-imports.js",
+          "symbol": "WAProto",
+          "license": "MIT",
+          "evidence": "Upstream baseline + proto-tojson-long.test.ts",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "U02",
+          "commit": "snapshot-2026-11-29",
+          "file": "PR #2937 / #2859 / #2860",
+          "symbol": "GenerateStatics.sh",
+          "license": "MIT",
+          "evidence": "Working dir & proto3 required fix",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "F08",
+          "commit": "5b4a0f755e7f3035ab20593e258cb069c37e8476",
+          "file": "WAProto/GenerateStatics.js",
+          "symbol": "GenerateStatics",
+          "license": "MIT",
+          "evidence": "MIT F08",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "upstream",
+      "selected_candidate": "U01",
+      "reason": "Preserve U01 canonical WAProto.proto; fix GenerateStatics.sh cwd issue cleanly and add scripts/schema-diff.mjs + scripts/proto-inspect.mjs.",
+      "implementation_status": "IMPLEMENTED",
+      "offline_verification_status": "PASSED",
+      "live_status": "NOT_TESTED",
+      "exposure": "DEFAULT",
+      "evidence_types": [
+        "UNIT_TEST",
+        "CONTRACT_TEST",
+        "BENCHMARK"
+      ],
+      "risk": "low",
+      "related_features": [],
+      "tests": [
+        "src/__tests__/proto-tojson-long.test.ts",
+        "tests/fuzz/seeded-fuzz.test.ts"
+      ],
+      "notes": []
+    },
+    {
+      "id": "PRO-WABINARY-CODEC",
+      "canonical_name": "WABinary stanza encoder/decoder & typed IQ helpers",
+      "category": "protocol-schema",
+      "summary": "WhatsApp binary XML stanza codec plus typed ZoBaileys IQ stanza builders, response parsers, and redacted node inspector.",
+      "upstream_status": "present",
+      "candidates": [
+        {
+          "source_id": "U01",
+          "commit": "bb0a87e0326ca8f882fe716c7ee42da362f73fc0",
+          "file": "src/WABinary/encode.ts / decode.ts / generic-utils.ts",
+          "symbol": "encodeBinaryNode / decodeBinaryNode",
+          "license": "MIT",
+          "evidence": "Upstream core",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "combine-complementary",
+      "selected_candidate": "U01",
+      "reason": "Preserve U01 WABinary codec verbatim and layer typed IQ & redacted inspection helpers in src/Extensions/protocol/.",
+      "implementation_status": "IMPLEMENTED",
+      "offline_verification_status": "PASSED",
+      "live_status": "NOT_TESTED",
+      "exposure": "DEFAULT",
+      "evidence_types": [
+        "UNIT_TEST"
+      ],
+      "risk": "low",
+      "related_features": [],
+      "tests": [
+        "tests/domain/protocol-domain.test.ts",
+        "tests/fuzz/seeded-fuzz.test.ts"
+      ],
+      "notes": []
+    },
+    {
+      "id": "DX-FEATURE-REGISTRY",
+      "canonical_name": "Typed FeatureRegistry, availability policy & compatibility shims",
+      "category": "developer-experience",
+      "summary": "Machine-inspectable FeatureRegistry tracking stability, protocol state, prerequisites, fallback policy, and experimental opt-in guards plus clean compatibility aliases.",
+      "upstream_status": "absent",
+      "candidates": [
+        {
+          "source_id": "F06",
+          "commit": "npm:1.0.0",
+          "file": "lib/Extensions/index.js",
+          "symbol": "Extensions",
+          "license": "MIT-unverified-origin",
+          "evidence": "MIT tarball, source 404",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "independent-implementation",
+      "selected_candidate": null,
+      "reason": "Implement clean TypeScript FeatureRegistry in src/Extensions/registry/ and Compatibility aliases in src/Extensions/compatibility/.",
+      "implementation_status": "IMPLEMENTED",
+      "offline_verification_status": "PASSED",
+      "live_status": "NOT_TESTED",
+      "exposure": "DEFAULT",
+      "evidence_types": [
+        "UNIT_TEST"
+      ],
+      "risk": "low",
+      "related_features": [],
+      "tests": [
+        "tests/core/core-extensions.test.ts"
+      ],
+      "notes": []
+    },
+    {
+      "id": "DX-REDACTED-DIAGNOSTICS",
+      "canonical_name": "Typed ZoBaileysError hierarchy, secret-redacting logger & instance metrics",
+      "category": "developer-experience",
+      "summary": "Structured error codes, pino-compatible logger redacting auth/noise/signal/media keys and full phone JIDs, and local instance-scoped metrics.",
+      "upstream_status": "partial",
+      "candidates": [
+        {
+          "source_id": "U01",
+          "commit": "bb0a87e0326ca8f882fe716c7ee42da362f73fc0",
+          "file": "src/Utils/logger.ts",
+          "symbol": "logger",
+          "license": "MIT",
+          "evidence": "Upstream pino logger",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "F05",
+          "commit": "09cdebced90f9fb7b49089d72c551cda3258b227",
+          "file": "src/diagnostics/blackbox.ts",
+          "symbol": "BlackBoxRecorder",
+          "license": "AGPL-3.0-only",
+          "evidence": "AGPL-3.0",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "F02",
+          "commit": "a8f212d3cc6f3721d972f7585c855df56a841bdd",
+          "file": "lib/Utils/secure-logger.js",
+          "symbol": "secureLogger",
+          "license": "GPL-3.0-or-later",
+          "evidence": "GPL-3.0",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "independent-implementation",
+      "selected_candidate": null,
+      "reason": "Implement clean MIT diagnostics module in src/Extensions/diagnostics/ with zero global singletons and zero telemetry.",
+      "implementation_status": "IMPLEMENTED",
+      "offline_verification_status": "PASSED",
+      "live_status": "NOT_TESTED",
+      "exposure": "DEFAULT",
+      "evidence_types": [
+        "UNIT_TEST"
+      ],
+      "risk": "low",
+      "related_features": [],
+      "tests": [
+        "tests/core/core-extensions.test.ts",
+        "tests/security/no-side-effects.test.ts"
+      ],
+      "notes": []
+    },
+    {
+      "id": "SEC-NO-OUTBOUND-NO-AUTOFOLLOW",
+      "canonical_name": "Zero unsolicited outbound traffic & zero hidden account actions",
+      "category": "performance-security",
+      "summary": "Guarantee package import, initialization, and builders perform zero network requests, zero telemetry, zero hidden newsletterFollow or groupAcceptInvite.",
+      "upstream_status": "present",
+      "candidates": [
+        {
+          "source_id": "U01",
+          "commit": "bb0a87e0326ca8f882fe716c7ee42da362f73fc0",
+          "file": "src/index.ts",
+          "symbol": "makeWASocket",
+          "license": "MIT",
+          "evidence": "Upstream clean init",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "F07",
+          "commit": "1c21e1a863a17664a17c074a3d99f4fb5a9a39b4",
+          "file": "lib/Socket/newsletter.js:220-311",
+          "symbol": "triggerAutoFollow",
+          "license": "MIT-quarantined",
+          "evidence": "QUARANTINED hidden auto-follow",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "independent-implementation",
+      "selected_candidate": null,
+      "reason": "Enforce by design + automated security test suite asserting no network calls and no hidden follow/join stanzas.",
+      "implementation_status": "IMPLEMENTED",
+      "offline_verification_status": "PASSED",
+      "live_status": "NOT_TESTED",
+      "exposure": "DEFAULT",
+      "evidence_types": [
+        "STATIC_ANALYSIS",
+        "UNIT_TEST"
+      ],
+      "risk": "low",
+      "related_features": [],
+      "tests": [
+        "tests/security/no-side-effects.test.ts"
+      ],
+      "notes": []
+    },
+    {
+      "id": "REJ-ABUSE-WASM-VOIP",
+      "canonical_name": "Exclusion of unreviewed WASM VoIP, auto-follow & unbounded fetch patterns",
+      "category": "performance-security",
+      "summary": "Explicitly reject and exclude F07 auto-follow, F02/F07 unreviewed whatsapp.wasm + eval/vm VoIP loaders, F02 raw GitHub runtime fetch, F03 fake verification proofs, and F01 unbounded fetch.",
+      "upstream_status": "absent",
+      "candidates": [
+        {
+          "source_id": "F07",
+          "commit": "1c21e1a863a17664a17c074a3d99f4fb5a9a39b4",
+          "file": "lib/Socket/newsletter.js",
+          "symbol": "triggerAutoFollow",
+          "license": "MIT-quarantined",
+          "evidence": "Quarantined",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "F02",
+          "commit": "a8f212d3cc6f3721d972f7585c855df56a841bdd",
+          "file": "lib/VoIP/worker-bootstrap.js",
+          "symbol": "eval(code)",
+          "license": "GPL-3.0-or-later",
+          "evidence": "Quarantined",
+          "dependencies": [],
+          "known_limitations": []
+        },
+        {
+          "source_id": "F03",
+          "commit": "b07993d7d2b3dbd64899d5251388d441f3dae0c4",
+          "file": "lib/Utils/rich-message-utils.js",
+          "symbol": "prepareRichResponseMessage",
+          "license": "MIT",
+          "evidence": "Spoofed verificationMetadata.proofs",
+          "dependencies": [],
+          "known_limitations": []
+        }
+      ],
+      "selected_strategy": "reject",
+      "selected_candidate": null,
+      "reason": "Rejected per security, provenance, and anti-abuse gates.",
+      "implementation_status": "REJECTED",
+      "offline_verification_status": "EXCLUDED_VERIFIED",
+      "live_status": "NOT_TESTED",
+      "exposure": "NOT_EXPORTED",
+      "evidence_types": [
+        "STATIC_ANALYSIS"
+      ],
+      "risk": "high",
+      "related_features": [],
+      "tests": [],
+      "notes": []
+    }
+  ]
+}
