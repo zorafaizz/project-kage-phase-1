@@ -93,11 +93,11 @@ Jalankan setelah setup di atas. KageMD dan ZPIL punya lockfile dan proses build 
 | Suite | Tes lulus | Cakupan |
 | --- | ---: | --- |
 | ZoBaileys stable dan candidate · Jest | 447 + 453 | API dan skema, kontrak ekstensi, serialisasi pesan, sesi, serta penanganan kegagalan dengan fixture lokal. |
-| KageMD · Vitest | 13 | Skenario plugin echo dengan transport mock, izin command, penguncian sesi, dan regresi pergantian socket saat `restartRequired`. |
-| KageLab · Vitest | 9 | Isolasi worker, pengecekan identitas build, kebijakan dan emergency stop, serta alur controller dan MCP dengan fixture lokal. |
+| KageMD · Vitest | 14 | Skenario plugin echo dengan transport mock, izin command, penguncian sesi, propagasi error koneksi awal, default Zod/quote, dan regresi pergantian socket saat `restartRequired`. |
+| KageLab · Vitest | 10 | Isolasi worker, pengecekan integritas build, persistensi UDS SQLite, kebijakan dan emergency stop, serta alur CLI, controller, dan MCP dengan fixture lokal. |
 | ZPIL · Vitest | 6 | Descriptor skema, riset WABinary, dan pengujian berbasis properti untuk field Protobuf yang belum dikenal. |
 
-Hasil di atas diverifikasi pada Linux dengan Node.js 24.22.3. Laporan yang dihasilkan ZPIL tersimpan di [`ZPIL/reports/`](ZPIL/reports/). Matriks proyek mencatat status implementasi, hasil offline, dan bukti live per kapabilitas. [Matriks kompatibilitas](engineering-memory/features/FEATURE_COMPATIBILITY_MATRIX.md)
+Hasil di atas diverifikasi pada Linux (`Node.js v22.23.4`; target `engines` Phase 1.5 `>=24.0.0`). Laporan yang dihasilkan ZPIL tersimpan di [`ZPIL/reports/`](ZPIL/reports/). Matriks proyek mencatat status implementasi, hasil offline, dan bukti live per kapabilitas. [Matriks kompatibilitas](engineering-memory/features/FEATURE_COMPATIBILITY_MATRIX.md) · [Laporan akhir Phase 1.5](engineering-memory/reports/PHASE1_5_FINAL_REPORT.md)
 
 ## Dokumentasi
 

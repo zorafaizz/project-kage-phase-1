@@ -11,13 +11,15 @@ Documented exit codes:
 - `6`: blocked pending manual verification
 
 Core subcommands:
-- `doctor --all --json`: checks Node runtime, UID isolation status, kill switch state, SQLite tables, recovers non-terminal interrupted runs, and verifies artifact build specs.
-- `accounts setup --mode <hybrid|full>`, `accounts observer <alias>`, `accounts pair <alias>`, `accounts status --json`.
+- `doctor --all --json`: checks Node runtime, UID isolation status, kill switch state, SQLite tables, recovers non-terminal interrupted runs, and verifies `KageMD` build + all 3 artifact SHA-256 digests.
+- `approval init|show|approve|revoke`: manages persistent owner approval manifest (`configuration/approval-manifest.json`).
+- `accounts setup --mode <hybrid|full>`, `accounts observer <alias>`, `accounts target <alias> <jid>`, `accounts pair <alias>`, `accounts resume <alias>`, `accounts status --json`.
+- `controller start|status|stop` and `workers start <alias> --engine <role> --mode <mock|live>`, `workers status --json`, `workers stop <alias>`.
 - `capabilities list --engine <candidate|stable|upstream> --json`
 - `scenarios list --mode <offline|mock|live> --json`
-- `test --scenario <id> --mode <offline|mock|live> --json`
+- `test --scenario <id> [--from <alias> --to <alias>] --mode <offline|mock|live> --json`
 - `compare --scenario <id> --engines candidate,stable,upstream --mode mock --json`
-- `jobs inspect <runId> --json` / `evidence inspect <runId> --json` / `manual-review list --json` / `report --format json` / `emergency-stop`
+- `jobs inspect <runId> --json` / `evidence inspect <runId> --json` / `evidence latest --json` / `evidence purge --json` / `manual-review list|submit` / `report --format <json|md>` / `emergency-stop` / `rearm`
 
 ## 2. Optional Stdio MCP Server (`dist/mcp/server.js`)
 Implements JSON-RPC 2.0 over stdin/stdout exposing exactly 10 restricted tools:

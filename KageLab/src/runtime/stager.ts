@@ -75,19 +75,28 @@ export function stageImmutableEngine(params: {
   const artifact = resolveArtifactForRole(params.role, workspaceRoot);
   const roleDir = path.join(path.resolve(params.runtimeRootDir), params.role);
   const pkgDir = path.join(roleDir, 'package');
+  const tmpPkgDir = path.join(roleDir, `package.tmp-${process.pid}-${crypto.randomUUID().slice(0, 8)}`);
 
-  fs.rmSync(pkgDir, { recursive: true, force: true });
-  fs.mkdirSync(pkgDir, { recursive: true, mode: 0o700 });
+  fs.mkdirSync(roleDir, { recursive: true, mode: 0o700 });
+  fs.mkdirSync(tmpPkgDir, { recursive: true, mode: 0o700 });
 
-  execFileSync('tar', ['-xzf', artifact.tarballPath, '--strip-components=1', '-C', pkgDir], {
-    stdio: 'pipe'
-  });
+  try {
+    execFileSync('tar', ['-xzf', artifact.tarballPath, '--strip-components=1', '-C', tmpPkgDir], {
+      stdio: 'pipe'
+    });
 
-  // Link audited pinned runtime dependencies cleanly without external network installs
-  const sharedNodeModules = path.join(workspaceRoot, 'ZoBaileys/node_modules');
-  const targetNodeModules = path.join(pkgDir, 'node_modules');
-  if (fs.existsSync(sharedNodeModules) && !fs.existsSync(targetNodeModules)) {
-    fs.symlinkSync(sharedNodeModules, targetNodeModules);
+    // Link audited pinned runtime dependencies cleanly without external network installs
+    const sharedNodeModules = path.join(workspaceRoot, 'ZoBaileys/node_modules');
+    const targetNodeModules = path.join(tmpPkgDir, 'node_modules');
+    if (fs.existsSync(sharedNodeModules) && !fs.existsSync(targetNodeModules)) {
+      fs.symlinkSync(sharedNodeModules, targetNodeModules);
+    }
+
+    fs.rmSync(pkgDir, { recursive: true, force: true });
+    fs.renameSync(tmpPkgDir, pkgDir);
+  } catch (err) {
+    fs.rmSync(tmpPkgDir, { recursive: true, force: true });
+    throw err;
   }
 
   const pkgJson = JSON.parse(fs.readFileSync(path.join(pkgDir, 'package.json'), 'utf8')) as {
@@ -119,6 +128,32 @@ export function stageImmutableEngine(params: {
     mode: 0o600
   });
   return manifest;
+}
+
+/**
+ * Verifies an existing staged runtime first to avoid destructive re-extraction under concurrent readers,
+ * staging atomically only when absent or out-of-date.
+ */
+export function ensureImmutableEngineStaged(params: {
+  role: StagedRole;
+  runtimeRootDir: string;
+  workspaceRoot?: string;
+}): StagedIntegrityManifest {
+  const workspaceRoot = params.workspaceRoot ?? path.resolve(import.meta.dirname, '../../..');
+  const artifact = resolveArtifactForRole(params.role, workspaceRoot);
+  try {
+    return verifyStagedRuntimeIntegrity({
+      role: params.role,
+      runtimeRootDir: params.runtimeRootDir,
+      expectedTarballSha256: artifact.tarballSha256
+    });
+  } catch {
+    return stageImmutableEngine({
+      role: params.role,
+      runtimeRootDir: params.runtimeRootDir,
+      workspaceRoot
+    });
+  }
 }
 
 /**

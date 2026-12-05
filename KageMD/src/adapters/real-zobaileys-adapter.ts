@@ -125,6 +125,7 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
   private restartRequiredCount = 0;
   private restartInFlight = false;
   private connectWaiter: ConnectionWaiter | null = null;
+  private lastConnectError: Error | null = null;
   private activeConnectCtx: OperationContext | null = null;
 
   constructor(options: RealZoBaileysAdapterOptions) {
@@ -280,12 +281,14 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
   }
 
   private settleWaiterError(err: Error): void {
+    this.lastConnectError = err;
     const waiter = this.connectWaiter;
     this.connectWaiter = null;
     waiter?.reject(err);
   }
 
   private settleWaiterSuccess(): void {
+    this.lastConnectError = null;
     const waiter = this.connectWaiter;
     this.connectWaiter = null;
     waiter?.resolve();
@@ -610,6 +613,9 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
 
   public async waitForConnected(ctx: OperationContext): Promise<void> {
     if (this.connected) return;
+    if (this.lastConnectError) {
+      throw this.lastConnectError;
+    }
     const waiter = this.ensureConnectWaiter();
     const budgetMs = Math.max(50, Math.min(ctx.deadlineMs, this.connectTimeoutMs));
 
@@ -643,6 +649,7 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
     this.intentionalStop = false;
     this.restartRequiredCount = 0;
     this.restartInFlight = false;
+    this.lastConnectError = null;
     this.activeConnectCtx = ctx;
     this.ensureConnectWaiter();
     await this.openSocketGeneration(ctx);
@@ -731,11 +738,13 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
       };
     }
 
-    if (request.kind === 'health.ping') {
+    const op = check.data;
+
+    if (op.kind === 'health.ping') {
       return {
         status: this.connected ? 'accepted' : 'failed',
         stage: this.connected ? 'server_ack' : 'validation',
-        featureId: request.featureId,
+        featureId: op.featureId,
         latencyMs: Date.now() - startMs,
         evidence: {
           connected: this.connected,
@@ -751,7 +760,7 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
       return {
         status: 'rejected-before-dispatch',
         stage: 'validation',
-        featureId: request.featureId,
+        featureId: op.featureId,
         latencyMs: Date.now() - startMs,
         reasonCode: 'ERR_LIFECYCLE_INVALID',
         errorMessage: 'Real socket is not connected',
@@ -763,7 +772,7 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
       return {
         status: 'rejected-before-dispatch',
         stage: 'validation',
-        featureId: request.featureId,
+        featureId: op.featureId,
         latencyMs: Date.now() - startMs,
         reasonCode: 'ERR_COMMAND_TIMEOUT',
         errorMessage: 'Operation aborted before dispatch',
@@ -775,7 +784,7 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
       return {
         status: 'rejected-before-dispatch',
         stage: 'validation',
-        featureId: request.featureId,
+        featureId: op.featureId,
         latencyMs: Date.now() - startMs,
         reasonCode: 'ERR_STORAGE_TX',
         errorMessage: `Refusing send while creds persistence degraded: ${this.lastCredsError ?? 'unknown'}`,
@@ -783,52 +792,56 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
       };
     }
 
-    normalizeIdentityJid(request.to);
-    const targetRedacted = redactJidForLog(request.to);
+    normalizeIdentityJid(op.to);
+    const targetRedacted = redactJidForLog(op.to);
 
     let payload: Record<string, unknown>;
+    let sendOpts: Record<string, unknown> | undefined;
     let usedFallback = false;
 
     try {
-      if (request.kind === 'send.text') {
-        payload = { text: request.text };
-      } else if (request.kind === 'send.reaction') {
+      if (op.kind === 'send.text') {
+        payload = { text: op.text };
+        if (op.quoteId) {
+          sendOpts = { quoted: { key: { remoteJid: op.to, id: op.quoteId } } };
+        }
+      } else if (op.kind === 'send.reaction') {
         payload = {
           react: {
-            text: request.emoji,
-            key: { remoteJid: request.to, id: request.targetMessageId }
+            text: op.emoji,
+            key: { remoteJid: op.to, id: op.targetMessageId }
           }
         };
-      } else if (request.kind === 'send.poll') {
+      } else if (op.kind === 'send.poll') {
         payload = {
           poll: {
-            name: request.name,
-            values: request.options,
-            selectableCount: request.selectableCount
+            name: op.name,
+            values: op.options,
+            selectableCount: op.selectableCount
           }
         };
-      } else if (request.kind === 'send.media') {
-        const buf = Buffer.from(request.dataBase64, 'base64');
-        if (request.mediaKind === 'image') {
-          payload = { image: buf, mimetype: request.mimeType, caption: request.caption };
-        } else if (request.mediaKind === 'audio') {
-          payload = { audio: buf, mimetype: request.mimeType, ptt: false };
+      } else if (op.kind === 'send.media') {
+        const buf = Buffer.from(op.dataBase64, 'base64');
+        if (op.mediaKind === 'image') {
+          payload = { image: buf, mimetype: op.mimeType, caption: op.caption };
+        } else if (op.mediaKind === 'audio') {
+          payload = { audio: buf, mimetype: op.mimeType, ptt: false };
         } else {
           payload = {
             document: buf,
-            mimetype: request.mimeType,
-            fileName: request.fileName ?? 'synthetic.bin',
-            caption: request.caption
+            mimetype: op.mimeType,
+            fileName: op.fileName ?? 'synthetic.bin',
+            caption: op.caption
           };
         }
-      } else if (request.kind === 'send.native_flow') {
+      } else if (op.kind === 'send.native_flow') {
         const builderFn = this.engine.buildNativeFlowButtonsMessage;
         if (!builderFn || !this.registry?.isEnabled('RICH-NATIVE-FLOW-BUTTONS')) {
-          if (!request.fallbackAllowed) {
+          if (!op.fallbackAllowed) {
             return {
               status: 'rejected-before-dispatch',
               stage: 'build',
-              featureId: request.featureId,
+              featureId: op.featureId,
               latencyMs: Date.now() - startMs,
               reasonCode: 'ERR_EXPERIMENTAL_OPT_IN_REQUIRED',
               errorMessage: 'NativeFlow builder unsupported or not opted in; fallback disallowed',
@@ -836,24 +849,24 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
             };
           }
           usedFallback = true;
-          const btnText = request.buttons.map((b) => `[${b.displayText}]`).join(' ');
-          payload = { text: `${request.bodyText}\n${btnText}` };
+          const btnText = op.buttons.map((b) => `[${b.displayText}]`).join(' ');
+          payload = { text: `${op.bodyText}\n${btnText}` };
         } else {
           const built = builderFn(
             {
-              body: request.bodyText,
-              buttons: request.buttons.map((b) => ({ type: 'reply', id: b.id, displayText: b.displayText }))
+              body: op.bodyText,
+              buttons: op.buttons.map((b) => ({ type: 'reply', id: b.id, displayText: b.displayText }))
             },
-            { registry: this.registry, fallback: request.fallbackAllowed ? 'text' : 'none' }
+            { registry: this.registry, fallback: op.fallbackAllowed ? 'text' : 'none' }
           );
           usedFallback = built.usedFallback;
           if (built.usedFallback) {
-            payload = { text: built.message.conversation ?? request.bodyText };
+            payload = { text: built.message.conversation ?? op.bodyText };
           } else {
             return {
               status: 'failed',
               stage: 'build',
-              featureId: request.featureId,
+              featureId: op.featureId,
               latencyMs: Date.now() - startMs,
               reasonCode: 'ERR_VALIDATION_REJECTED',
               errorMessage: 'Direct arbitrary proto relay disabled outside explicit relay support',
@@ -875,7 +888,7 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
       return {
         status: 'rejected-before-dispatch',
         stage: 'build',
-        featureId: request.featureId,
+        featureId: op.featureId,
         latencyMs: Date.now() - startMs,
         reasonCode: 'ERR_VALIDATION_REJECTED',
         errorMessage: err instanceof Error ? err.message : String(err),
@@ -886,7 +899,9 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
     const timeoutMs = Math.min(ctx.deadlineMs, this.sendTimeoutMs);
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const sendPromise = this.activeSocket.sendMessage(request.to, payload);
+      const sendPromise = sendOpts
+        ? this.activeSocket.sendMessage(op.to, payload, sendOpts)
+        : this.activeSocket.sendMessage(op.to, payload);
       const sent = await Promise.race([
         sendPromise,
         new Promise<never>((_res, rej) => {
@@ -902,7 +917,7 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
           status: 'ambiguous',
           stage: 'ambiguous',
           usedFallback,
-          featureId: request.featureId,
+          featureId: op.featureId,
           latencyMs: Date.now() - startMs,
           reasonCode: 'ERR_AMBIGUOUS_OUTCOME',
           evidence: { targetRedacted, usedFallback, socketDispatched: true }
@@ -920,14 +935,14 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
         messageId: msgId,
         fromMe: true,
         ackStatus: 'server_ack',
-        metadata: { featureId: request.featureId, usedFallback, realSocket: true }
+        metadata: { featureId: op.featureId, usedFallback, realSocket: true }
       });
 
       return {
         status: 'accepted',
         stage: 'server_ack',
         usedFallback,
-        featureId: request.featureId,
+        featureId: op.featureId,
         messageId: msgId,
         latencyMs: Date.now() - startMs,
         evidence: { targetRedacted, usedFallback, realSocket: true }
@@ -938,7 +953,7 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
         status: isTimeout ? 'ambiguous' : 'failed',
         stage: isTimeout ? 'ambiguous' : 'failed',
         usedFallback,
-        featureId: request.featureId,
+        featureId: op.featureId,
         latencyMs: Date.now() - startMs,
         reasonCode: isTimeout ? 'ERR_AMBIGUOUS_OUTCOME' : 'ERR_PROTOCOL_INVALID',
         errorMessage: err instanceof Error ? err.message : String(err),

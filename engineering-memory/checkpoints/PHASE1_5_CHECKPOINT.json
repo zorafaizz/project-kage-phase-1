@@ -1,0 +1,75 @@
+{
+  "schemaVersion": "1.0.0",
+  "checkpointId": "kage-phase1_5-offline-stabilization-20261205",
+  "generatedAt": "2026-12-05T04:31:00Z",
+  "overallStatus": {
+    "offlineStatus": "OFFLINE_READY",
+    "liveStatus": "BLOCKED_LIVE",
+    "phase2Gate": "NOT_MET",
+    "blocker": "Stage D Owner Authorization, Residual Root Acceptance, and Local TTY Pairing of wa-01..wa-04"
+  },
+  "workspace": {
+    "root": "/home/ubuntu/projects/project-kage-phase-1",
+    "baseCommit": "c80aff0bc983c9b8f7e9103e034632ddf6590345",
+    "frozenBaselineUntouched": true
+  },
+  "toolchain": {
+    "os": "linux 7.0.0-1014-aws x64",
+    "cpus": 2,
+    "nodeObserved": "v22.23.4",
+    "npmObserved": "10.9.9",
+    "executionUid": 0,
+    "rootTrustPolicy": "OWNER_ACCEPTED_RISK_REQUIRED_BEFORE_LIVE"
+  },
+  "artifacts": {
+    "stable_0_0_0_dev_0": {
+      "path": "/home/ubuntu/projects/project-kage-phase-1/artifacts/zobaileys-stable-0.0.0-dev.0.tgz",
+      "sha256": "475bc3df4320b330fb0470fd326e8cf6bd1487ab5a7724a82b3a0c50d7a8a8a4"
+    },
+    "candidate_0_0_0_dev_2": {
+      "path": "/home/ubuntu/projects/project-kage-phase-1/artifacts/zobaileys-candidate-0.0.0-dev.2.tgz",
+      "sha256": "3d0dcac87b7cb2235c9bdc371a29cbc8d3291a417204a82ea4c1b057872afe8a"
+    },
+    "upstream_u01_bb0a87e032": {
+      "path": "/home/ubuntu/projects/project-kage-phase-1/artifacts/upstream-u01-bb0a87e032.tgz",
+      "sha256": "254f5a1155b95d4665001aedd291915c2036cc7537c5685da1778c79dcaa872b"
+    }
+  },
+  "verifiedSuites": {
+    "ZoBaileys_stable": { "runner": "jest", "suitesPassed": 38, "testsPassed": 447, "exitCode": 0 },
+    "ZoBaileys_candidate": { "runner": "jest", "suitesPassed": 40, "testsPassed": 453, "lintExtensionsRc": 0, "packCheckFiles": 486, "exitCode": 0 },
+    "KageMD": { "runner": "vitest", "suitesPassed": 5, "testsPassed": 14, "exitCode": 0 },
+    "KageLab": { "runner": "vitest", "suitesPassed": 4, "testsPassed": 10, "exitCode": 0 },
+    "ZPIL": { "runner": "vitest", "suitesPassed": 2, "testsPassed": 6, "exitCode": 0 }
+  },
+  "reconciledFeatures": {
+    "total": 42,
+    "implemented": 39,
+    "deferred": 2,
+    "rejected": 1,
+    "exposureDefault": 26,
+    "exposureOptIn": 13,
+    "exposureNotExported": 3,
+    "offlinePassed": 38,
+    "offlinePartial": 1,
+    "offlineNotTested": 2,
+    "offlineExcludedVerified": 1,
+    "liveTested": 0,
+    "clientVerified": 0
+  },
+  "gates": {
+    "G0": "PASS",
+    "G1": "PASS",
+    "G2": "PASS",
+    "G3": "PASS",
+    "G4": "BLOCKED",
+    "G5": "BLOCKED",
+    "G6": "PASS_OFFLINE",
+    "G7": "BLOCKED_PENDING_LIVE_HANDOFF"
+  },
+  "optionalComponents": {
+    "mcpServer": "IMPLEMENTED_OFFLINE_VERIFIED (10 tools; global mcp_config.json untouched)",
+    "controlCenterDashboard": "OPTIONAL_DEFERRED",
+    "nativeWasmAdditions": "EXCLUDED / NOT_ADDED"
+  }
+}

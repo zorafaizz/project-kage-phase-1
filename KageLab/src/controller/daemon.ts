@@ -4,10 +4,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
 import { LocalUdsServer, type UdsRequest } from '../ipc/uds.js';
+import { resolveWorkspaceBuildSpecs } from '../jobs/orchestrator.js';
 import { ApprovalAndTargetStore } from '../policy/approval-store.js';
 import { BUILTIN_SCENARIOS } from '../scenarios/catalog.js';
 import { stageImmutableEngine, type StagedIntegrityManifest, type StagedRole } from '../runtime/stager.js';
-import type { KageLabDb } from '../storage/db.js';
+import type { JobRunStatus, KageLabDb } from '../storage/db.js';
 
 export type WorkerAlias = 'wa-01' | 'wa-02' | 'wa-03';
 
@@ -98,6 +99,17 @@ export class KageLabController {
 
     const staged = this.ensureEngineStaged(params.engineRole);
     const expectedSha = params.expectedTarballSha256 ?? staged.tarballSha256;
+
+    if (params.mode === 'live') {
+      const m = this.approvals.loadManifest();
+      if (!m.ownerAck.dedicatedTestAccounts || !m.ownerAck.serviceTermsReviewed || !m.ownerAck.residualRootRiskAccepted) {
+        throw new Error('Live worker refused: missing mandatory owner acknowledgements');
+      }
+      const bound = m.engineBindings[params.alias];
+      if (!bound || bound.engineRole !== params.engineRole || bound.tarballSha256 !== expectedSha) {
+        throw new Error(`Live worker refused: manifest engineBindings mismatch for ${params.alias}`);
+      }
+    }
 
     const initEnv = JSON.stringify({
       alias: params.alias,
@@ -254,6 +266,36 @@ export class KageLabController {
     return out;
   }
 
+  private transitionRun(runId: string, status: JobRunStatus, reason?: string, durationMs?: number): void {
+    this.db.db
+      .prepare(
+        'UPDATE runs SET status = ?, reason = COALESCE(?, reason), duration_ms = COALESCE(?, duration_ms), updated_at = ? WHERE run_id = ?'
+      )
+      .run(status, reason ?? null, durationMs ?? null, new Date().toISOString(), runId);
+  }
+
+  private recordStep(
+    runId: string,
+    stepName: string,
+    status: string,
+    durationMs: number,
+    detail: Record<string, unknown>
+  ): void {
+    this.db.db
+      .prepare(
+        'INSERT INTO steps (step_id, run_id, step_name, status, duration_ms, detail_json, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      )
+      .run(
+        `step-${crypto.randomUUID()}`,
+        runId,
+        stepName,
+        status,
+        durationMs,
+        JSON.stringify(detail),
+        new Date().toISOString()
+      );
+  }
+
   private async handleUdsRequest(req: UdsRequest): Promise<unknown> {
     if (req.method === 'controller.status') {
       return {
@@ -268,11 +310,20 @@ export class KageLabController {
     if (req.method === 'workers.start') {
       const alias = String(req.params.alias ?? 'wa-01') as WorkerAlias;
       const role = String(req.params.engineRole ?? 'candidate') as StagedRole;
+      if (!['wa-01', 'wa-02', 'wa-03'].includes(alias)) {
+        throw new Error(`Invalid worker alias: ${alias}`);
+      }
+      if (!['candidate', 'stable', 'upstream'].includes(role)) {
+        throw new Error(`Invalid engineRole: ${role}`);
+      }
       const mode = (req.params.mode === 'live' ? 'live' : 'mock') as 'mock' | 'live';
       return this.startWorker({ alias, engineRole: role, mode });
     }
     if (req.method === 'workers.stop') {
       const alias = String(req.params.alias ?? 'wa-01') as WorkerAlias;
+      if (!['wa-01', 'wa-02', 'wa-03'].includes(alias)) {
+        throw new Error(`Invalid worker alias: ${alias}`);
+      }
       await this.stopWorker(alias);
       return { alias, stopped: true };
     }
@@ -283,29 +334,177 @@ export class KageLabController {
     if (req.method === 'scenario.run') {
       const alias = String(req.params.from ?? 'wa-01') as WorkerAlias;
       const targetAlias = String(req.params.to ?? 'wa-02') as 'wa-01' | 'wa-02' | 'wa-03' | 'wa-04';
+      if (!['wa-01', 'wa-02', 'wa-03'].includes(alias)) {
+        throw new Error(`Invalid sender worker alias: ${alias}`);
+      }
+      if (!['wa-01', 'wa-02', 'wa-03', 'wa-04'].includes(targetAlias)) {
+        throw new Error(`Invalid targetAlias: ${targetAlias}`);
+      }
       const scenarioId = String(req.params.scenarioId ?? '');
-      const mode = (req.params.mode === 'live' ? 'live' : 'mock') as 'mock' | 'live';
+      const mode = (req.params.mode === 'live' ? 'live' : req.params.mode === 'offline' ? 'offline' : 'mock') as
+        | 'offline'
+        | 'mock'
+        | 'live';
       const scenario = BUILTIN_SCENARIOS.find((s) => s.id === scenarioId);
       if (!scenario) throw new Error(`Unknown scenarioId: ${scenarioId}`);
+
+      const worker = this.workers.get(alias);
+      const engineRole = worker?.engineRole ?? scenario.senderRole;
+      const buildSpec = resolveWorkspaceBuildSpecs(this.workspaceRoot)[engineRole];
+      const runId = `run-${crypto.randomUUID().slice(0, 12)}`;
+      const now = new Date().toISOString();
+      const idemp = `uds:${scenario.id}:${alias}:${mode}:${runId}`;
+
+      this.db.db
+        .prepare(
+          `INSERT INTO runs (run_id, case_id, mode, engine_role, account_alias, build_commit, build_digest, status, idempotency_key, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'CREATED', ?, ?, ?)`
+        )
+        .run(runId, scenario.id, mode, engineRole, targetAlias, buildSpec.gitCommit, buildSpec.digestSha256, idemp, now, now);
+
+      if (this.db.isKillSwitchActive()) {
+        this.transitionRun(runId, 'BLOCKED', 'kill-switch-active', 0);
+        this.recordStep(runId, 'policy_gate', 'BLOCKED', 0, { reason: 'kill-switch-active' });
+        return {
+          schemaVersion: 1,
+          runId,
+          caseId: scenario.id,
+          mode,
+          engineRole,
+          status: 'BLOCKED',
+          reason: 'kill-switch-active',
+          assertions: [],
+          evidenceRefs: []
+        };
+      }
+
+      const requiresStateChange = scenario.operation.kind !== 'health.ping';
       if (mode === 'live') {
         const auth = this.approvals.authorizeLiveOperation({
           db: this.db,
           accountAlias: alias,
           targetAlias,
-          scenarioId
+          scenarioId,
+          requiresStateChange
         });
         if (!auth.allowed) {
-          return { status: 'BLOCKED', reason: auth.reason };
+          this.transitionRun(runId, 'BLOCKED', auth.reason, 0);
+          this.recordStep(runId, 'policy_gate', 'BLOCKED', 0, { reason: auth.reason });
+          return {
+            schemaVersion: 1,
+            runId,
+            caseId: scenario.id,
+            mode,
+            engineRole,
+            status: 'BLOCKED',
+            reason: auth.reason,
+            assertions: [],
+            evidenceRefs: []
+          };
         }
       }
-      return this.callWorker(alias, {
-        type: 'execute',
-        runId: `uds-${crypto.randomUUID().slice(0, 10)}`,
-        caseId: scenarioId,
-        mode,
-        targetAlias,
-        operation: scenario.operation
+
+      if (!worker) {
+        const reason = `worker-not-running:${alias}`;
+        this.transitionRun(runId, 'FAILED', reason, 0);
+        this.recordStep(runId, 'worker_execute', 'FAILED', 0, { reason });
+        return {
+          schemaVersion: 1,
+          runId,
+          caseId: scenario.id,
+          mode,
+          engineRole,
+          status: 'FAILED',
+          reason,
+          assertions: [],
+          evidenceRefs: []
+        };
+      }
+
+      this.transitionRun(runId, 'VALIDATED');
+      this.transitionRun(runId, 'QUEUED');
+      this.transitionRun(runId, 'RUNNING');
+
+      const startedMs = Date.now();
+      let workerOut: Record<string, unknown>;
+      try {
+        workerOut = (await this.callWorker(
+          alias,
+          {
+            type: 'execute',
+            runId,
+            caseId: scenarioId,
+            mode,
+            targetAlias,
+            requiresStateChange,
+            operation: scenario.operation
+          },
+          scenario.timeoutMs
+        )) as Record<string, unknown>;
+      } catch (err) {
+        const elapsedMs = Date.now() - startedMs;
+        const msg = err instanceof Error ? err.message : String(err);
+        const failStatus: JobRunStatus = msg.includes('timed out') ? 'INCONCLUSIVE' : 'FAILED';
+        this.transitionRun(runId, failStatus, msg, elapsedMs);
+        this.recordStep(runId, 'worker_execute', failStatus, elapsedMs, { error: msg });
+        return {
+          schemaVersion: 1,
+          runId,
+          caseId: scenario.id,
+          mode,
+          engineRole,
+          status: failStatus,
+          reason: msg,
+          assertions: [],
+          evidenceRefs: []
+        };
+      }
+
+      const elapsedMs = Date.now() - startedMs;
+      const workerStatus = (workerOut.status as JobRunStatus) ?? 'FAILED';
+      const assertions = (workerOut.assertions as Array<{ id: string; status: string; detail?: string }>) ?? [];
+      for (const a of assertions) {
+        this.db.db
+          .prepare('INSERT INTO assertions (assertion_id, run_id, name, status, detail, recorded_at) VALUES (?, ?, ?, ?, ?, ?)')
+          .run(`asrt-${crypto.randomUUID().slice(0, 12)}`, runId, a.id, a.status, a.detail ?? null, new Date().toISOString());
+      }
+
+      const evidenceId = `ev-${runId}`;
+      this.db.insertSanitizedEvidence({
+        evidenceId,
+        runId,
+        kind: 'persistent-worker-execution',
+        quality: 'direct',
+        payload: workerOut
       });
+
+      let finalStatus: JobRunStatus = workerStatus;
+      if (workerStatus === 'SUCCEEDED' && scenario.requiresManualReview && mode === 'live') {
+        finalStatus = 'WAITING_MANUAL_REVIEW';
+        const ticketId = `mr-${crypto.randomUUID().slice(0, 10)}`;
+        const mrNow = new Date().toISOString();
+        this.db.db
+          .prepare(
+            `INSERT INTO manual_reviews (ticket_id, run_id, case_id, observer_alias, status, created_at, updated_at)
+             VALUES (?, ?, ?, 'wa-04', 'PENDING_OWNER_OBSERVATION', ?, ?)`
+          )
+          .run(ticketId, runId, scenario.id, mrNow, mrNow);
+      }
+
+      this.transitionRun(runId, finalStatus, (workerOut.reason as string | undefined) ?? undefined, elapsedMs);
+      this.recordStep(runId, 'worker_execute', finalStatus, elapsedMs, { workerPid: workerOut.workerPid ?? null });
+
+      return {
+        schemaVersion: 1,
+        ...workerOut,
+        runId,
+        caseId: scenario.id,
+        mode,
+        engineRole,
+        status: finalStatus,
+        assertions,
+        evidenceRefs: [evidenceId]
+      };
     }
     throw new Error(`Unsupported UDS method: ${req.method}`);
   }

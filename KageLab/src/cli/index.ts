@@ -42,7 +42,7 @@ function bootstrap(opts: { db?: string; stateDir?: string }) {
   const approvals = new ApprovalAndTargetStore(stateDir);
   const policy = new PolicyEngine(db);
   const accounts = new AccountManager(db);
-  const orchestrator = new JobOrchestrator(db, policy);
+  const orchestrator = new JobOrchestrator(db, policy, undefined, stateDir);
   return { stateDir, dbPath, db, approvals, policy, accounts, orchestrator };
 }
 
@@ -67,20 +67,30 @@ export async function runCli(argv: string[]): Promise<number> {
         const manifest = ctx.approvals.getSanitizedView();
         const sockPath = path.join(ctx.stateDir, 'locks/control.sock');
         const uid = typeof process.getuid === 'function' ? process.getuid() : null;
+        const workspaceRoot = path.resolve(import.meta.dirname, '../../..');
+        const cand = ctx.orchestrator.getBuildSpec('candidate');
+        const stbl = ctx.orchestrator.getBuildSpec('stable');
+        const upst = ctx.orchestrator.getBuildSpec('upstream');
+        const artifactsVerified = [cand, stbl, upst].every(
+          (spec) => fs.existsSync(spec.artifactPath) && !spec.digestSha256.startsWith('missing-')
+        );
         const summary = {
           status: 'OK',
+          workspaceRoot,
           nodeVersion: process.version,
           executionUid: uid,
           rootTrustModel: uid === 0 ? 'OWNER_ACCEPTED_RISK_SANDBOX_ONLY' : 'UNPRIVILEGED',
           approvalManifest: manifest,
           killSwitchActive: ctx.db.isKillSwitchActive(),
           controllerSocketPresent: fs.existsSync(sockPath),
+          kageMdDistPresent: fs.existsSync(path.join(workspaceRoot, 'KageMD/dist/index.js')),
+          artifactsVerified,
           sqliteTableCount: tables.length,
           recoveredInterruptedRuns: recovered,
           builds: {
-            candidate: ctx.orchestrator.getBuildSpec('candidate'),
-            stable: ctx.orchestrator.getBuildSpec('stable'),
-            upstream: ctx.orchestrator.getBuildSpec('upstream')
+            candidate: cand,
+            stable: stbl,
+            upstream: upst
           }
         };
         process.stdout.write(`${JSON.stringify(summary, null, 2)}\n`);
@@ -398,6 +408,76 @@ export async function runCli(argv: string[]): Promise<number> {
       }
     });
 
+  workersCmd
+    .command('start <alias>')
+    .option('--engine <role>', 'candidate | stable | upstream', 'candidate')
+    .option('--mode <mode>', 'mock | live', 'mock')
+    .action(async (alias: string, opts) => {
+      if (!['wa-01', 'wa-02', 'wa-03'].includes(alias)) {
+        exitCode = EXIT_INVALID_INPUT;
+        return;
+      }
+      if (!['candidate', 'stable', 'upstream'].includes(String(opts.engine))) {
+        exitCode = EXIT_INVALID_INPUT;
+        return;
+      }
+      const mode = opts.mode === 'live' ? 'live' : 'mock';
+      const ctx = bootstrap(program.opts());
+      const sockPath = path.join(ctx.stateDir, 'locks/control.sock');
+      try {
+        if (!fs.existsSync(sockPath)) {
+          process.stdout.write(
+            `${JSON.stringify({ started: false, reason: 'controller-not-running' }, null, 2)}\n`
+          );
+          exitCode = EXIT_INFRA_FAILURE;
+          return;
+        }
+        const resp = await callLocalUds(sockPath, {
+          schemaVersion: 1,
+          requestId: `cli-workers-start-${alias}`,
+          method: 'workers.start',
+          params: { alias, engineRole: String(opts.engine), mode }
+        });
+        if (!resp.ok) {
+          process.stdout.write(`${JSON.stringify({ started: false, error: resp.error }, null, 2)}\n`);
+          exitCode =
+            resp.error && (resp.error.includes('refused') || resp.error.includes('Kill switch'))
+              ? EXIT_POLICY_DENIED
+              : EXIT_INFRA_FAILURE;
+          return;
+        }
+        process.stdout.write(`${JSON.stringify({ started: true, ...(resp.data as object) }, null, 2)}\n`);
+      } finally {
+        ctx.db.close();
+      }
+    });
+
+  workersCmd.command('stop <alias>').action(async (alias: string) => {
+    if (!['wa-01', 'wa-02', 'wa-03'].includes(alias)) {
+      exitCode = EXIT_INVALID_INPUT;
+      return;
+    }
+    const ctx = bootstrap(program.opts());
+    const sockPath = path.join(ctx.stateDir, 'locks/control.sock');
+    try {
+      if (!fs.existsSync(sockPath)) {
+        process.stdout.write(`${JSON.stringify({ alias, stopped: false, reason: 'controller-not-running' }, null, 2)}\n`);
+        exitCode = EXIT_INFRA_FAILURE;
+        return;
+      }
+      const resp = await callLocalUds(sockPath, {
+        schemaVersion: 1,
+        requestId: `cli-workers-stop-${alias}`,
+        method: 'workers.stop',
+        params: { alias }
+      });
+      process.stdout.write(`${JSON.stringify(resp.data ?? { alias, stopped: resp.ok, error: resp.error }, null, 2)}\n`);
+      if (!resp.ok) exitCode = EXIT_INFRA_FAILURE;
+    } finally {
+      ctx.db.close();
+    }
+  });
+
   program
     .command('capabilities')
     .command('list')
@@ -432,6 +512,8 @@ export async function runCli(argv: string[]): Promise<number> {
     .command('test')
     .option('--scenario <id>', 'Scenario ID')
     .option('--suite <suite>', 'Suite name')
+    .option('--from <alias>', 'Sender worker alias (e.g. wa-01)')
+    .option('--to <alias>', 'Target account alias (e.g. wa-02)')
     .option('--mode <mode>', 'offline | mock | live', 'mock')
     .option('--json', 'JSON output')
     .action(async (opts) => {
@@ -450,15 +532,66 @@ export async function runCli(argv: string[]): Promise<number> {
           exitCode = EXIT_INVALID_INPUT;
           return;
         }
-        const results = [];
+
+        const sockPath = path.join(ctx.stateDir, 'locks/control.sock');
+        const useUdsController =
+          opts.mode === 'live' || (Boolean(opts.from) && fs.existsSync(sockPath));
+
+        if (opts.mode === 'live' && !fs.existsSync(sockPath)) {
+          const manifest = ctx.approvals.loadManifest();
+          const reason = ctx.db.isKillSwitchActive()
+            ? 'kill-switch-active'
+            : manifest.mode !== 'live_approved'
+              ? `manifest-mode-disallows-send:${manifest.mode}`
+              : 'live-mode-requires-running-controller';
+          const blocked = ids.map((id) => ({
+            schemaVersion: 1,
+            caseId: id,
+            mode: 'live',
+            status: 'BLOCKED',
+            reason
+          }));
+          exitCode = EXIT_POLICY_DENIED;
+          process.stdout.write(`${JSON.stringify(blocked.length === 1 ? blocked[0] : blocked, null, 2)}\n`);
+          return;
+        }
+
+        const results: Array<Record<string, unknown>> = [];
         for (const id of ids) {
-          const res = await ctx.orchestrator.runScenario({
-            scenarioId: id,
-            mode: opts.mode as 'offline' | 'mock' | 'live'
-          });
-          results.push(res);
-          if (res.status === 'BLOCKED') exitCode = EXIT_POLICY_DENIED;
-          else if (res.status === 'FAILED') exitCode = EXIT_ASSERTION_FAILED;
+          if (useUdsController) {
+            const resp = await callLocalUds(sockPath, {
+              schemaVersion: 1,
+              requestId: `cli-test-${id}`,
+              method: 'scenario.run',
+              params: {
+                scenarioId: id,
+                from: opts.from ?? 'wa-01',
+                to: opts.to ?? 'wa-02',
+                mode: opts.mode
+              }
+            });
+            const data = (resp.data as Record<string, unknown> | undefined) ?? {
+              status: 'FAILED',
+              reason: resp.error ?? 'uds-error'
+            };
+            results.push(data);
+            if (data.status === 'BLOCKED') exitCode = EXIT_POLICY_DENIED;
+            else if (data.status === 'FAILED') exitCode = EXIT_ASSERTION_FAILED;
+            else if (data.status === 'WAITING_MANUAL_REVIEW' || data.status === 'INCONCLUSIVE') {
+              exitCode = EXIT_BLOCKED_MANUAL;
+            }
+          } else {
+            const res = await ctx.orchestrator.runScenario({
+              scenarioId: id,
+              mode: opts.mode as 'offline' | 'mock' | 'live'
+            });
+            results.push(res as unknown as Record<string, unknown>);
+            if (res.status === 'BLOCKED') exitCode = EXIT_POLICY_DENIED;
+            else if (res.status === 'FAILED') exitCode = EXIT_ASSERTION_FAILED;
+            else if (res.status === 'WAITING_MANUAL_REVIEW' || res.status === 'INCONCLUSIVE') {
+              exitCode = EXIT_BLOCKED_MANUAL;
+            }
+          }
         }
         process.stdout.write(`${JSON.stringify(results.length === 1 ? results[0] : results, null, 2)}\n`);
       } finally {
@@ -504,8 +637,8 @@ export async function runCli(argv: string[]): Promise<number> {
       }
     });
 
-  program
-    .command('evidence')
+  const evidenceCmd = program.command('evidence').description('Inspect and manage sanitized evidence');
+  evidenceCmd
     .command('inspect <runId>')
     .option('--json', 'JSON output')
     .action((runId: string) => {
@@ -516,14 +649,62 @@ export async function runCli(argv: string[]): Promise<number> {
         ctx.db.close();
       }
     });
-
-  program
-    .command('report')
-    .option('--format <fmt>', 'Format', 'json')
+  evidenceCmd
+    .command('latest')
+    .option('--json', 'JSON output')
     .action(() => {
       const ctx = bootstrap(program.opts());
       try {
-        process.stdout.write(`${JSON.stringify(ctx.orchestrator.generateReportSummary(), null, 2)}\n`);
+        const latestRun = ctx.db.db
+          .prepare('SELECT * FROM runs ORDER BY created_at DESC, rowid DESC LIMIT 1')
+          .get() as { run_id?: string } | undefined;
+        const evidence = latestRun?.run_id ? ctx.orchestrator.inspectEvidence(latestRun.run_id) : [];
+        process.stdout.write(`${JSON.stringify({ run: latestRun ?? null, evidence }, null, 2)}\n`);
+      } finally {
+        ctx.db.close();
+      }
+    });
+  evidenceCmd
+    .command('purge')
+    .option('--json', 'JSON output')
+    .action(() => {
+      const ctx = bootstrap(program.opts());
+      try {
+        const purgedCount = ctx.db.purgeExpiredEvidence();
+        process.stdout.write(`${JSON.stringify({ purgedCount }, null, 2)}\n`);
+      } finally {
+        ctx.db.close();
+      }
+    });
+
+  program
+    .command('report')
+    .option('--format <fmt>', 'Format (json | md)', 'json')
+    .action((opts) => {
+      const ctx = bootstrap(program.opts());
+      try {
+        const summary = {
+          ...ctx.orchestrator.generateReportSummary(),
+          approvalManifest: ctx.approvals.getSanitizedView()
+        };
+        if (opts.format === 'md') {
+          const lines = [
+            '# KageLab Summary Report',
+            '',
+            `- **Kill Switch Active:** ${summary.killSwitchActive}`,
+            `- **Approval Manifest Mode:** ${String((summary.approvalManifest as { mode?: string }).mode ?? 'disabled')}`,
+            `- **Seeded Features:** ${summary.seededFeatures}`,
+            `- **Run Counts:** ${summary.runStatusCounts.map((r) => `${r.status}=${r.count}`).join(', ') || 'none'}`,
+            '',
+            '## Build Specs',
+            ...Object.values(summary.builds).map(
+              (b) => `- **${b.engineRole}**: \`${b.version}\` (\`${b.gitCommit.slice(0, 12)}\`, sha256 \`${b.digestSha256.slice(0, 16)}...\`)`
+            )
+          ];
+          process.stdout.write(`${lines.join('\n')}\n`);
+        } else {
+          process.stdout.write(`${JSON.stringify(summary, null, 2)}\n`);
+        }
       } finally {
         ctx.db.close();
       }

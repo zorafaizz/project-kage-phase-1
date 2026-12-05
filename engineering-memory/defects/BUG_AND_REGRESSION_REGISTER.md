@@ -21,3 +21,38 @@
   - `KageMD`: `npx tsc --noEmit` (`rc=0`), `npm run build` (`rc=0`), `npm test` (`5/5` files, `13/13` tests passed in `1.74s` — including async slow `creds.update` + `515` socket replacement + custom pairing code, `creds` write failure abort, `515` retry loop bound, `401 loggedOut` zero unhandled rejections).
   - `KageLab`: `npx tsc --noEmit` (`rc=0`), `npm run build` (`rc=0`), `npm test` (`4/4` files, `9/9` tests passed in `2.06s` — including `pairing-resume.test.ts` preserving `creds.json`).
 - **Remaining Uncertainty:** Real WhatsApp server acceptance of resuming the previously interrupted `wa-01` session (`creds.json` written prior to Node exit) vs requiring a fresh pairing attempt if WhatsApp expired the unacknowledged session handshake can only be observed when the Owner runs the verified `accounts resume wa-01` command live.
+
+## `BUG-OFFLINE-001` — Early Connect Failure Lost Before `waitForConnected()`
+- **Discovered:** 2026-12-05 during continuation source audit of `KageMD/src/adapters/real-zobaileys-adapter.ts`.
+- **Root Cause:** When `connection.update` (`401 loggedOut` or early close) fired during `startForPairing()` before `waitForConnected()` was invoked, `settleWaiterError(err)` rejected and nulled `this.connectWaiter`; subsequent `waitForConnected()` created a brand-new `connectWaiter` that never settled and hit `ERR_COMMAND_TIMEOUT`.
+- **Fix:** Added `lastConnectError` field to `RealZoBaileysAdapter`, cleared on `connectSocket()` / `settleWaiterSuccess()`, set in `settleWaiterError(err)`, and checked immediately in `waitForConnected()`.
+- **Regression Test:** `KageMD/tests/integration/restart-515-regression.test.ts` (asserts `ERR_LIFECYCLE_INVALID` matching `/logged out \(401\)/i`).
+
+## `BUG-OFFLINE-002` — Zod Defaults & `quoteId` Ignored in `RealZoBaileysAdapter.perform()`
+- **Discovered:** 2026-12-05 during continuation source audit of `KageMD/src/adapters/real-zobaileys-adapter.ts`.
+- **Root Cause:** `perform()` validated `request` with `ValidatedOperationSchema.safeParse(request)` but continued reading `request.*` instead of `check.data`, discarding Zod defaults (`featureId`, `selectableCount`, `fallbackAllowed`) on direct adapter calls, and ignored `quoteId` on `send.text`.
+- **Fix:** Bound `const op = check.data` throughout `perform()` and forwarded `{ quoted: { key: { remoteJid: op.to, id: op.quoteId } } }` when `op.quoteId` is provided.
+- **Regression Test:** `KageMD/tests/integration/real-adapter-harness.test.ts` (verifies omitted defaults, `quoteId`, `poll`, `reaction`, and `image`/`document`/`audio` media payloads).
+
+## `BUG-OFFLINE-003` — One-Shot Worker Polluted Repo `KageLab/state/runtime-oneshot` & Non-Atomic `rmSync`
+- **Discovered:** 2026-12-05 when running `KageLab` tests created untracked `KageLab/state/runtime-oneshot`.
+- **Root Cause:** `worker-process.ts` hardcoded `KageLab/state/runtime-oneshot` inside the Git repo and `stageImmutableEngine` deleted `pkgDir` in-place before extracting.
+- **Fix:** Added verify-first atomic `ensureImmutableEngineStaged()` in `KageLab/src/runtime/stager.ts` (staging via unique `package.tmp-*` + rename) and routed `JobOrchestrator`/`worker-process.ts` to `stateDir/runtime-oneshot` or `os.tmpdir()`.
+- **Regression Test:** `KageLab/tests/e2e/controller-and-workers.test.ts` (asserts repo `KageLab/state` does not exist after CLI/orchestrator tests).
+
+## `BUG-OFFLINE-004` — Persistent Worker `send.native_flow` Schema Mismatch, Incomplete Policy Revalidation & `ambiguous` Status Mapping
+- **Discovered:** 2026-12-05 during audit of `KageLab/src/workers/persistent-worker.ts`.
+- **Root Cause:** Worker schema lacked `buttons`/`fallbackAllowed` on `send.native_flow` and `requiresStateChange` on `execute`, did not revalidate `ownerAck`/`engineBindings` SHA-256/`allowStateChanges`, and mapped `ambiguous`/`unknown` adapter outcomes to `FAILED` instead of `INCONCLUSIVE`.
+- **Fix:** Extended `WorkerCommandSchema`, added full manifest binding & state-change revalidation, and mapped `ambiguous`/`unknown` -> `INCONCLUSIVE`.
+
+## `BUG-OFFLINE-005` — UDS Controller `scenario.run` Bypassed SQLite Run/Step/Assertion/Evidence Persistence
+- **Discovered:** 2026-12-05 during audit of `KageLab/src/controller/daemon.ts`.
+- **Root Cause:** `handleUdsRequest` for `scenario.run` forwarded directly to `callWorker` without recording rows in `runs`, `steps`, `assertions`, `evidence`, or `manual_reviews`.
+- **Fix:** Implemented full SQLite run lifecycle (`CREATED -> VALIDATED -> QUEUED -> RUNNING -> SUCCEEDED/BLOCKED/FAILED/INCONCLUSIVE/WAITING_MANUAL_REVIEW`) and sanitized evidence storage inside `KageLabController.handleUdsRequest`.
+- **Regression Test:** `KageLab/tests/e2e/controller-and-workers.test.ts` (queries `runs`, `steps`, `assertions`, and `evidence` tables after UDS `scenario.run`).
+
+## `BUG-OFFLINE-006` — CLI & MCP Parity Gaps (`workers start/stop`, `test --from/--to`, `evidence latest/purge`, `report --format md`, MCP Kill-Switch & Error Sanitization)
+- **Discovered:** 2026-12-05 during audit of `KageLab/src/cli/index.ts` and `KageLab/src/mcp/server.ts`.
+- **Root Cause:** Missing CLI subcommands/flags promised by Spec 04 §4.2 and MCP `stop_all_tests` did not signal running UDS controller or sanitize stdio error strings.
+- **Fix:** Added missing CLI subcommands/flags (`workers start/stop`, `test --from/--to`, `evidence latest/purge`, `report --format md`, `doctor` artifact verification) and updated `KageLabMcpServer` (`stop_all_tests` UDS stop + `ApprovalAndTargetStore` + `sanitizeEvidencePayload` on stdio errors).
+- **Regression Tests:** `KageLab/tests/e2e/controller-and-workers.test.ts` & `KageLab/tests/orchestration/orchestrator-and-mcp.test.ts`.

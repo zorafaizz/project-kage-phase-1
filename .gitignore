@@ -24,7 +24,6 @@ baileys_auth_info*
 baileys_store*.json
 **/sessions/
 /KageLab/state/
-/engineering-memory/NEXT_ACTIONS.md
 
 # Local research copies and exports
 /zobaileys-research/sources/

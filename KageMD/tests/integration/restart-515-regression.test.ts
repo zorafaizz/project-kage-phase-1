@@ -252,7 +252,10 @@ describe('BUG-LIVE-001 Regression: Status 515 (restartRequired) Controlled Socke
       await new Promise((r) => setTimeout(r, 30));
       await expect(
         adapter2.waitForConnected({ runId: 'r4', caseId: 'p', signal: new AbortController().signal, deadlineMs: 1000 })
-      ).rejects.toBeInstanceOf(KageError);
+      ).rejects.toMatchObject({
+        code: 'ERR_LIFECYCLE_INVALID',
+        message: expect.stringMatching(/logged out \(401\)/i)
+      });
       expect(unhandledCount).toBe(0);
 
       // Verify custom code normalizer & metadata inspector

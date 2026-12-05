@@ -28,13 +28,13 @@ afterEach(async () => {
 
 class FakeRealSocket implements SocketLike {
   public readonly ev = new EventEmitter();
-  public sentCalls: Array<{ jid: string; content: Record<string, unknown> }> = [];
+  public sentCalls: Array<{ jid: string; content: Record<string, unknown>; options?: Record<string, unknown> }> = [];
   public endedCount = 0;
   public logoutCount = 0;
   public nextSendMode: 'ok' | 'hang' | 'missing-id' = 'ok';
 
-  async sendMessage(jid: string, content: Record<string, unknown>) {
-    this.sentCalls.push({ jid, content });
+  async sendMessage(jid: string, content: Record<string, unknown>, options?: Record<string, unknown>) {
+    this.sentCalls.push({ jid, content, options });
     if (this.nextSendMode === 'hang') {
       return new Promise<undefined>(() => {});
     }
@@ -202,5 +202,136 @@ describe('RealZoBaileysAdapter Integration with Injected Socket Harness', () => 
       messages: [{ key: { id: 'stale-msg', remoteJid: '62811110002@s.whatsapp.net' }, message: { conversation: 'late' } }]
     });
     expect(events.length).toBe(eventsBeforeStale);
+  });
+
+  it('applies Zod defaults in RealZoBaileysAdapter.perform() and supports quoteId, reaction, poll, and media payloads', async () => {
+    const dir = await makeTempDir('kagemd-real-defaults-');
+    const sockets: FakeRealSocket[] = [];
+    const adapter = new RealZoBaileysAdapter({
+      sessionId: 'wa-01',
+      authDir: path.join(dir, 'auth'),
+      authAdapter: new MemoryAuthAdapter(),
+      build: {
+        engine: 'candidate',
+        commit: 'test-commit',
+        digest: 'test-digest',
+        version: '0.0.0-dev.2'
+      },
+      socketFactory: () => {
+        const s = new FakeRealSocket();
+        sockets.push(s);
+        queueMicrotask(() => s.ev.emit('connection.update', { connection: 'open' }));
+        return s;
+      }
+    });
+
+    const ctx = { runId: 'defaults-run', caseId: 'defaults-case', signal: new AbortController().signal, deadlineMs: 2000 };
+    await adapter.start(ctx);
+
+    // Call adapter.perform directly with omitted defaulted fields (featureId, selectableCount, fallbackAllowed)
+    const pingRes = await adapter.perform({ kind: 'health.ping' } as any, ctx);
+    expect(pingRes.status).toBe('accepted');
+    expect(pingRes.featureId).toBe('TRN-WS-CORE');
+
+    const textQuoted = await adapter.perform(
+      {
+        kind: 'send.text',
+        to: '62811110002@s.whatsapp.net',
+        text: 'quoted-reply',
+        quoteId: 'orig-msg-99'
+      } as any,
+      ctx
+    );
+    expect(textQuoted.status).toBe('accepted');
+    expect(textQuoted.featureId).toBe('MSG-TEXT-BASIC');
+    expect(sockets[0]!.sentCalls[0]!.options).toEqual({
+      quoted: { key: { remoteJid: '62811110002@s.whatsapp.net', id: 'orig-msg-99' } }
+    });
+
+    const pollRes = await adapter.perform(
+      {
+        kind: 'send.poll',
+        to: '62811110002@s.whatsapp.net',
+        name: 'Vote',
+        options: ['A', 'B']
+      } as any,
+      ctx
+    );
+    expect(pollRes.status).toBe('accepted');
+    expect(pollRes.featureId).toBe('MSG-POLL-CREATION');
+    expect(sockets[0]!.sentCalls[1]!.content).toEqual({
+      poll: { name: 'Vote', values: ['A', 'B'], selectableCount: 1 }
+    });
+
+    const reactRes = await adapter.perform(
+      {
+        kind: 'send.reaction',
+        to: '62811110002@s.whatsapp.net',
+        targetMessageId: 'orig-msg-99',
+        emoji: '✅'
+      } as any,
+      ctx
+    );
+    expect(reactRes.status).toBe('accepted');
+    expect(reactRes.featureId).toBe('MSG-REACTION');
+    expect(sockets[0]!.sentCalls[2]!.content).toEqual({
+      react: { text: '✅', key: { remoteJid: '62811110002@s.whatsapp.net', id: 'orig-msg-99' } }
+    });
+
+    const imgRes = await adapter.perform(
+      {
+        kind: 'send.media',
+        to: '62811110002@s.whatsapp.net',
+        mediaKind: 'image',
+        mimeType: 'image/png',
+        dataBase64: Buffer.from('pngbytes').toString('base64'),
+        caption: 'synthetic-img'
+      } as any,
+      ctx
+    );
+    expect(imgRes.status).toBe('accepted');
+    expect(imgRes.featureId).toBe('MED-SSRF-BOUNDED-FETCH');
+    expect(Buffer.isBuffer(sockets[0]!.sentCalls[3]!.content.image)).toBe(true);
+
+    const docRes = await adapter.perform(
+      {
+        kind: 'send.media',
+        to: '62811110002@s.whatsapp.net',
+        mediaKind: 'document',
+        mimeType: 'application/pdf',
+        dataBase64: Buffer.from('pdfbytes').toString('base64'),
+        fileName: 'report.pdf'
+      } as any,
+      ctx
+    );
+    expect(docRes.status).toBe('accepted');
+    expect(sockets[0]!.sentCalls[4]!.content.fileName).toBe('report.pdf');
+
+    const audioRes = await adapter.perform(
+      {
+        kind: 'send.media',
+        to: '62811110002@s.whatsapp.net',
+        mediaKind: 'audio',
+        mimeType: 'audio/ogg',
+        dataBase64: Buffer.from('oggbytes').toString('base64')
+      } as any,
+      ctx
+    );
+    expect(audioRes.status).toBe('accepted');
+    expect(sockets[0]!.sentCalls[5]!.content.ptt).toBe(false);
+
+    const nfDefaultDenied = await adapter.perform(
+      {
+        kind: 'send.native_flow',
+        to: '62811110002@s.whatsapp.net',
+        bodyText: 'Pick',
+        buttons: [{ id: 'b1', displayText: 'Yes' }]
+      } as any,
+      ctx
+    );
+    expect(nfDefaultDenied.status).toBe('rejected-before-dispatch');
+    expect(nfDefaultDenied.featureId).toBe('RICH-NATIVE-FLOW-BUTTONS');
+
+    await adapter.stop(ctx);
   });
 });

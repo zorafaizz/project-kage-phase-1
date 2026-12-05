@@ -1,32 +1,32 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-11-29T21:47:37.337Z",
+  "generatedAt": "2026-12-05T04:29:41.551Z",
   "environment": {
-    "node": "v24.22.3",
-    "platform": "linux 6.8.0-149-generic x64",
-    "cpus": 4
+    "node": "v22.23.4",
+    "platform": "linux 7.0.0-1014-aws x64",
+    "cpus": 2
   },
   "regressionBudget": "Investigate reproducible >10% median latency degradation between stable and candidate",
   "coldImports": {
     "upstream": {
-      "medianMs": 200.906,
-      "p95Ms": 229.268,
-      "p99Ms": 229.268
+      "medianMs": 443.736,
+      "p95Ms": 510.731,
+      "p99Ms": 510.731
     },
     "stable": {
-      "medianMs": 217.207,
-      "p95Ms": 227.671,
-      "p99Ms": 227.671
+      "medianMs": 441.069,
+      "p95Ms": 459.866,
+      "p99Ms": 459.866
     },
     "candidate": {
-      "medianMs": 222.445,
-      "p95Ms": 249.655,
-      "p99Ms": 249.655
+      "medianMs": 474.097,
+      "p95Ms": 492.04,
+      "p99Ms": 492.04
     }
   },
   "sqliteWalBudgetReserve100": {
-    "medianMs": 0.015,
-    "p95Ms": 0.042
+    "medianMs": 0.044,
+    "p95Ms": 0.075
   },
   "threeWorkerUdsSoak30Ops": {
     "workers": [
@@ -34,32 +34,32 @@
         "alias": "wa-01",
         "role": "candidate",
         "version": "0.0.0-dev.2",
-        "pid": 229295
+        "pid": 265964
       },
       {
         "alias": "wa-02",
         "role": "stable",
         "version": "0.0.0-dev.0",
-        "pid": 229305
+        "pid": 265974
       },
       {
         "alias": "wa-03",
         "role": "upstream",
         "version": "7.0.0-rc14",
-        "pid": 229315
+        "pid": 265985
       }
     ],
-    "medianRoundTripMs": 0.818,
-    "p95RoundTripMs": 4.217
+    "medianRoundTripMs": 12.883,
+    "p95RoundTripMs": 18.985
   },
   "controllerMemoryMb": {
-    "rssMb": 77.13,
-    "heapUsedMb": 8.77,
-    "externalMb": 2.61
+    "rssMb": 81.8,
+    "heapUsedMb": 7.44,
+    "externalMb": 16.88
   },
   "eventLoopDelayMs": {
-    "p50": 10.109,
-    "p95": 10.478,
-    "max": 59.736
+    "p50": 10.125,
+    "p95": 13.697,
+    "max": 137.363
   }
 }

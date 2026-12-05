@@ -1,10 +1,15 @@
 #!/usr/bin/env node
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import readline from 'node:readline';
 import { z } from 'zod';
 import { AccountManager } from '../accounts/manager.js';
+import { sanitizeEvidencePayload } from '../evidence/sanitizer.js';
+import { callLocalUds } from '../ipc/uds.js';
 import { JobOrchestrator } from '../jobs/orchestrator.js';
+import { ApprovalAndTargetStore } from '../policy/approval-store.js';
 import { PolicyEngine } from '../policy/engine.js';
 import { seedFeaturesFromPhase0Registry } from '../registry/features.js';
 import { seedScenarios } from '../scenarios/catalog.js';
@@ -114,17 +119,27 @@ export const MCP_TOOLS: readonly McpToolDef[] = [
 
 export class KageLabMcpServer {
   private readonly db: KageLabDb;
+  private readonly stateDir: string;
+  private readonly approvals: ApprovalAndTargetStore;
   private readonly policy: PolicyEngine;
   private readonly accounts: AccountManager;
   private readonly orchestrator: JobOrchestrator;
 
-  constructor(dbPath: string) {
+  constructor(dbPath: string, stateDir?: string) {
     this.db = new KageLabDb(dbPath);
+    this.stateDir =
+      stateDir ??
+      (process.env.KAGELAB_STATE_DIR
+        ? path.resolve(process.env.KAGELAB_STATE_DIR)
+        : dbPath === ':memory:'
+          ? path.join(os.tmpdir(), 'kagelab-mcp-state')
+          : path.dirname(path.resolve(dbPath)));
     seedFeaturesFromPhase0Registry(this.db);
     seedScenarios(this.db);
+    this.approvals = new ApprovalAndTargetStore(this.stateDir);
     this.policy = new PolicyEngine(this.db);
     this.accounts = new AccountManager(this.db);
-    this.orchestrator = new JobOrchestrator(this.db, this.policy);
+    this.orchestrator = new JobOrchestrator(this.db, this.policy, undefined, this.stateDir);
   }
 
   public async handleRpcRequest(rawReq: unknown): Promise<Record<string, unknown> | null> {
@@ -210,11 +225,25 @@ export class KageLabMcpServer {
       case 'get_protocol_trace':
         return this.orchestrator.inspectEvidence(z.string().min(1).parse(args.runId));
       case 'get_regression_report':
-        return this.orchestrator.generateReportSummary();
+        return {
+          ...this.orchestrator.generateReportSummary(),
+          approvalManifest: this.approvals.getSanitizedView()
+        };
       case 'request_manual_verification':
         return { ticketId: this.orchestrator.requestManualReview(z.string().min(1).parse(args.runId), 'wa-04') };
-      case 'stop_all_tests':
-        return { killSwitchActive: true, stopId: this.db.activateKillSwitch('mcp', 'stop_all_tests') };
+      case 'stop_all_tests': {
+        const stopId = this.db.activateKillSwitch('mcp', 'stop_all_tests');
+        const sockPath = path.join(this.stateDir, 'locks/control.sock');
+        if (fs.existsSync(sockPath)) {
+          await callLocalUds(sockPath, {
+            schemaVersion: 1,
+            requestId: 'mcp-kill-stop',
+            method: 'controller.stop',
+            params: {}
+          }).catch(() => {});
+        }
+        return { killSwitchActive: true, stopId };
+      }
       default:
         throw new Error(`Disallowed or unknown MCP tool: ${name}`);
     }
@@ -226,9 +255,11 @@ export class KageLabMcpServer {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const dbPath =
-    process.env.KAGELAB_DB_PATH ?? path.resolve(import.meta.dirname, '../../state/kagelab.sqlite');
-  const server = new KageLabMcpServer(dbPath);
+  const stateDir = process.env.KAGELAB_STATE_DIR
+    ? path.resolve(process.env.KAGELAB_STATE_DIR)
+    : path.resolve(import.meta.dirname, '../../state');
+  const dbPath = process.env.KAGELAB_DB_PATH ?? path.join(stateDir, 'kagelab.sqlite');
+  const server = new KageLabMcpServer(dbPath, stateDir);
   const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
   rl.on('line', async (line) => {
     if (!line.trim()) return;
@@ -236,8 +267,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
       const resp = await server.handleRpcRequest(JSON.parse(line));
       if (resp) process.stdout.write(`${JSON.stringify(resp)}\n`);
     } catch (err) {
+      const safe = sanitizeEvidencePayload({ message: err instanceof Error ? err.message : String(err) });
       process.stdout.write(
-        `${JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32603, message: String(err) } })}\n`
+        `${JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32603, message: (safe.sanitized as { message: string }).message } })}\n`
       );
     }
   });

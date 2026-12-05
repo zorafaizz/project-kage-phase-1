@@ -44,9 +44,11 @@ export interface RunRow {
  */
 export class KageLabDb {
   public readonly db: DatabaseSync;
+  public readonly dbPath: string;
 
   constructor(dbPath: string) {
     const resolved = dbPath === ':memory:' ? ':memory:' : path.resolve(dbPath);
+    this.dbPath = resolved;
     if (resolved !== ':memory:') {
       fs.mkdirSync(path.dirname(resolved), { recursive: true, mode: 0o700 });
     }

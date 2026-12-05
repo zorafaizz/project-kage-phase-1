@@ -134,6 +134,50 @@
       "ownerGate": "Stage D Owner Authorization & Four-Account Provisioning.",
       "status": "BLOCKED_OWNER_GATE",
       "regressionTest": "KageLab doctor & approval-store enforcement"
+    },
+    {
+      "id": "GAP-013",
+      "severity": "P1",
+      "component": "KageMD",
+      "sourceFile": "KageMD/src/adapters/real-zobaileys-adapter.ts",
+      "evidence": "Early connect failures (e.g. 401 loggedOut before waitForConnected) were lost and Zod defaults/quoteId were skipped in perform() (BUG-OFFLINE-001, BUG-OFFLINE-002).",
+      "proposedFix": "Track lastConnectError across startForPairing/waitForConnected, bind parsed check.data as op in perform(), and forward quoteId option.",
+      "ownerGate": "None (offline continuation).",
+      "status": "FIXED_OFFLINE",
+      "regressionTest": "KageMD/tests/integration/restart-515-regression.test.ts & real-adapter-harness.test.ts"
+    },
+    {
+      "id": "GAP-014",
+      "severity": "P1",
+      "component": "KageLab",
+      "sourceFile": "KageLab/src/runtime/stager.ts",
+      "evidence": "One-shot worker staged into repo KageLab/state/runtime-oneshot using destructive in-place rmSync (BUG-OFFLINE-003).",
+      "proposedFix": "Add atomic verify-first ensureImmutableEngineStaged() and stage one-shot runtimes under stateDir/os.tmpdir() outside Git.",
+      "ownerGate": "None (offline continuation).",
+      "status": "FIXED_OFFLINE",
+      "regressionTest": "KageLab/tests/e2e/controller-and-workers.test.ts"
+    },
+    {
+      "id": "GAP-015",
+      "severity": "P0",
+      "component": "KageLab",
+      "sourceFile": "KageLab/src/workers/persistent-worker.ts",
+      "evidence": "Persistent worker lacked send.native_flow buttons/fallback schema, manifest engineBindings/ownerAck/allowStateChanges revalidation, and mapped ambiguous->FAILED (BUG-OFFLINE-004).",
+      "proposedFix": "Align WorkerCommandSchema with ValidatedOperation, enforce full manifest binding & state-change checks, and map ambiguous/unknown->INCONCLUSIVE.",
+      "ownerGate": "None for offline checks; live execution gated by Stage D.",
+      "status": "FIXED_OFFLINE",
+      "regressionTest": "KageLab/tests/e2e/controller-and-workers.test.ts"
+    },
+    {
+      "id": "GAP-016",
+      "severity": "P1",
+      "component": "KageLab",
+      "sourceFile": "KageLab/src/controller/daemon.ts",
+      "evidence": "UDS scenario.run bypassed SQLite persistence and CLI/MCP lacked workers start/stop, test --from/--to, evidence latest/purge, report md, and MCP UDS kill-switch sync (BUG-OFFLINE-005, BUG-OFFLINE-006).",
+      "proposedFix": "Persist UDS scenario.run runs/steps/assertions/evidence/manual_reviews in SQLite and unify CLI/MCP subcommands and sanitization.",
+      "ownerGate": "None (offline continuation).",
+      "status": "FIXED_OFFLINE",
+      "regressionTest": "KageLab/tests/e2e/controller-and-workers.test.ts & orchestrator-and-mcp.test.ts"
     }
   ]
 }

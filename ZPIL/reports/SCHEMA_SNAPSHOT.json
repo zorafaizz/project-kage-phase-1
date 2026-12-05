@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-11-29T21:47:27.805Z",
+  "generatedAt": "2026-12-05T04:34:42.921Z",
   "protobufjsVersion": "7.5.6",
   "countingMethodology": "Recursive traversal of all nested protobuf.Type (messages) and protobuf.Enum definitions inside WAProto.proto loaded via protobufjs.loadSync",
   "messageCount": 498,
@@ -12,62 +12,7 @@
     "waprotoIndexDtsSha256": "30c550766e030bb4c7a2e2eab03e91e23e6710e70a178ea31701ebcfe7d1bc30",
     "normalizedDescriptorSha256": "9601f6724d0586f7616d841f5a4c4e0d1b8c034ceba1932704db133265a01133"
   },
-  "verifiedSourcesOnDisk": [
-    {
-      "name": "F01-raoltech-baileys",
-      "hasProto": true,
-      "protoSha256": "4bab5324186daf8de5ab592548ee80dfc753651667fa9411e0666837f90e4c8d",
-      "disposition": "EXCLUDED_GPL_AND_UNBOUNDED_FETCH"
-    },
-    {
-      "name": "F02-JAPofc-baileys",
-      "hasProto": false,
-      "disposition": "QUARANTINED_OR_EXCLUDED"
-    },
-    {
-      "name": "F03-itsliaaa-baileys",
-      "hasProto": false,
-      "disposition": "QUARANTINED_OR_EXCLUDED"
-    },
-    {
-      "name": "F04-RikPrmna-Baileys",
-      "hasProto": true,
-      "protoSha256": "4bab5324186daf8de5ab592548ee80dfc753651667fa9411e0666837f90e4c8d",
-      "disposition": "AUDITED_REFERENCE"
-    },
-    {
-      "name": "F05-AunuCore-AunuBaileys-lib",
-      "hasProto": false,
-      "disposition": "QUARANTINED_OR_EXCLUDED"
-    },
-    {
-      "name": "F06-cielstave-npm",
-      "hasProto": false,
-      "disposition": "QUARANTINED_OR_EXCLUDED"
-    },
-    {
-      "name": "F07-Lynxcode-id-elyra-baileys",
-      "hasProto": false,
-      "disposition": "QUARANTINED_OR_EXCLUDED"
-    },
-    {
-      "name": "F08-wppconnect-team-baileys",
-      "hasProto": true,
-      "protoSha256": "4bab5324186daf8de5ab592548ee80dfc753651667fa9411e0666837f90e4c8d",
-      "disposition": "AUDITED_REFERENCE"
-    },
-    {
-      "name": "U01-WhiskeySockets-Baileys",
-      "hasProto": true,
-      "protoSha256": "4bab5324186daf8de5ab592548ee80dfc753651667fa9411e0666837f90e4c8d",
-      "disposition": "AUDITED_REFERENCE"
-    },
-    {
-      "name": "U02-upstream-prs",
-      "hasProto": false,
-      "disposition": "AUDITED_REFERENCE"
-    }
-  ],
+  "verifiedSourcesOnDisk": [],
   "featureToSchemaMap": [
     {
       "featureId": "MSG-TEXT-BASIC",

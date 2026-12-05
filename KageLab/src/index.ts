@@ -1,5 +1,6 @@
 export * from './accounts/manager.js';
 export * from './accounts/pairing-tty.js';
+export * from './cli/index.js';
 export * from './controller/daemon.js';
 export * from './evidence/sanitizer.js';
 export * from './ipc/uds.js';

@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import type { EngineRole } from '../accounts/manager.js';
 import type { PolicyEngine } from '../policy/engine.js';
@@ -91,16 +92,24 @@ export function resolveWorkspaceBuildSpecs(
 export class JobOrchestrator {
   private readonly specs: Record<'candidate' | 'stable' | 'upstream', BuildArtifactSpec>;
   private readonly workerScriptPath: string;
+  private readonly runtimeRootDir: string;
 
   constructor(
     private readonly db: KageLabDb,
     private readonly policy: PolicyEngine,
-    workspaceRoot?: string
+    workspaceRoot?: string,
+    stateDir?: string
   ) {
     this.specs = resolveWorkspaceBuildSpecs(workspaceRoot);
     const localJs = path.resolve(import.meta.dirname, '../workers/worker-process.js');
     const distJs = path.resolve(import.meta.dirname, '../../dist/workers/worker-process.js');
     this.workerScriptPath = fs.existsSync(localJs) ? localJs : distJs;
+    const baseState = stateDir
+      ? path.resolve(stateDir)
+      : this.db.dbPath && this.db.dbPath !== ':memory:'
+        ? path.dirname(this.db.dbPath)
+        : os.tmpdir();
+    this.runtimeRootDir = path.join(baseState, 'runtime-oneshot');
     this.recordBuildSpecs();
   }
 
@@ -276,6 +285,7 @@ export class JobOrchestrator {
         engineRole,
         expectedDigest,
         artifactPath: spec.artifactPath,
+        runtimeRootDir: this.runtimeRootDir,
         targetAlias: scenario.recipientAlias,
         operation: scenario.operation
       },

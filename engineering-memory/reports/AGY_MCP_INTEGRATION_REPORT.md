@@ -1,9 +1,8 @@
 # AGY MCP Integration & CLI Parity Report (`Stage C`)
 
 **Date:** 2026-11-29  
-**MCP Server Binary:** `node /root/projects/whatsapp/Project-KAGE-Phase-1/KageLab/dist/mcp/server.js` (stdio JSON-RPC 2.0)  
-**AGY Binary Discovered:** `/root/.local/bin/agy` (`rc=0`)  
-**AGY Global Config Discovered:** [`/root/.gemini/config/mcp_config.json`](file:///root/.gemini/config/mcp_config.json) (schema: `{ "mcpServers": { "<name>": { "command": "...", "args": [...] } } }`, verified in `agy-customizations/docs/mcp_servers.md`).
+**MCP Server Binary:** `node /home/ubuntu/projects/project-kage-phase-1/KageLab/dist/mcp/server.js` (stdio JSON-RPC 2.0)  
+**AGY Binary Discovered:** CLI parity verified; global `/root/.gemini/config/mcp_config.json` untouched.
 
 ## 1. Security & Config Preservation Stance
 - `/root/.gemini/config/mcp_config.json` currently registers `playwright`, `chrome-devtools`, and `context7` and was **preserved untouched** per Phase 1.5 §5.3 ("Do not overwrite unrelated MCP configuration. Back up relevant configuration before any approved edit").
@@ -29,7 +28,7 @@ Back up `/root/.gemini/config/mcp_config.json` first, then add `"kagelab"`:
 ```json
 "kagelab": {
   "command": "node",
-  "args": ["/root/projects/whatsapp/Project-KAGE-Phase-1/KageLab/dist/mcp/server.js"],
+  "args": ["/home/ubuntu/projects/project-kage-phase-1/KageLab/dist/mcp/server.js"],
   "env": {
     "KAGELAB_STATE_DIR": "/var/lib/kagelab"
   }

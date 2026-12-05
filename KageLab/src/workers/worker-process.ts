@@ -1,10 +1,11 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
 
-import { stageImmutableEngine, verifyStagedRuntimeIntegrity } from '../runtime/stager.js';
+import { ensureImmutableEngineStaged, verifyStagedRuntimeIntegrity } from '../runtime/stager.js';
 
 const WorkerAdmissionSchema = z.object({
   runId: z.string().min(1),
@@ -13,6 +14,7 @@ const WorkerAdmissionSchema = z.object({
   engineRole: z.enum(['candidate', 'stable', 'upstream']),
   expectedDigest: z.string().min(8),
   artifactPath: z.string().min(1),
+  runtimeRootDir: z.string().min(1).optional(),
   targetAlias: z.enum(['wa-01', 'wa-02', 'wa-03', 'wa-04']),
   operation: z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('send.text'), text: z.string().min(1).max(512) }),
@@ -68,10 +70,12 @@ async function runWorker(admission: WorkerAdmission): Promise<Record<string, unk
     { id: 'build_digest_verified', status: 'PASS', detail: actualDigest.slice(0, 16) }
   ];
 
-  // Stage & verify immutable per-role runtime extract from the exact approved tarball
+  // Stage & verify immutable per-role runtime extract from the exact approved tarball outside Git repo
   const kageRoot = path.resolve(import.meta.dirname, '../../..');
-  const runtimeRootDir = path.join(kageRoot, 'KageLab/state/runtime-oneshot');
-  const staged = stageImmutableEngine({
+  const runtimeRootDir = admission.runtimeRootDir
+    ? path.resolve(admission.runtimeRootDir)
+    : path.join(os.tmpdir(), 'kagelab-runtime-oneshot');
+  const staged = ensureImmutableEngineStaged({
     role: admission.engineRole,
     runtimeRootDir,
     workspaceRoot: kageRoot

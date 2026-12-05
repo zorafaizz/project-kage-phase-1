@@ -1,0 +1,1300 @@
+{
+  "schemaVersion": "1.0.0",
+  "generatedAt": "2026-12-05T04:30:23.956Z",
+  "sourceRegistry": "ZoBaileys/research/features.json",
+  "reconciliationRule": "ADR-105 / HYP-005 (DEFERRED->NOT_EXPORTED; REJECTED->EXCLUDED_VERIFIED)",
+  "summary": {
+    "total": 42,
+    "implementation": {
+      "IMPLEMENTED": 39,
+      "DEFERRED": 2,
+      "REJECTED": 1
+    },
+    "exposure": {
+      "DEFAULT": 26,
+      "OPT_IN_EXPERIMENTAL": 13,
+      "NOT_EXPORTED": 3
+    },
+    "offline": {
+      "PASSED": 38,
+      "PARTIAL": 1,
+      "NOT_TESTED": 2,
+      "EXCLUDED_VERIFIED": 1
+    },
+    "live": {
+      "NOT_TESTED": 42
+    },
+    "clientRendering": {
+      "NOT_VERIFIED_ON_CLIENT": 42
+    }
+  },
+  "features": [
+    {
+      "id": "TRN-WS-CORE",
+      "name": "WebSocket transport & Noise handshake",
+      "category": "transport-connection",
+      "implementation": "IMPLEMENTED",
+      "exposure": "DEFAULT",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "PASSED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [
+        "src/__tests__/Utils/noise-handler.test.ts",
+        "tests/integration/offline-transport.test.ts"
+      ],
+      "selectedStrategy": "upstream",
+      "selectedCandidate": "U01"
+    },
+    {
+      "id": "TRN-WS-NON101-ABORT",
+      "name": "Abort non-101 WebSocket upgrades cleanly",
+      "category": "transport-connection",
+      "implementation": "IMPLEMENTED",
+      "exposure": "DEFAULT",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "PASSED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [
+        "tests/core/upstream-patches.test.ts"
+      ],
+      "selectedStrategy": "selective-port",
+      "selectedCandidate": "U02"
+    },
+    {
+      "id": "TRN-LIFECYCLE-FSM",
+      "name": "Explicit connection lifecycle state machine & bounded backoff",
+      "category": "transport-connection",
+      "implementation": "IMPLEMENTED",
+      "exposure": "DEFAULT",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "PASSED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [
+        "tests/core/core-extensions.test.ts",
+        "tests/fault/invariants.test.ts",
+        "tests/integration/offline-transport.test.ts"
+      ],
+      "selectedStrategy": "independent-implementation",
+      "selectedCandidate": null
+    },
+    {
+      "id": "TRN-TX-RELEASE-ON-CLOSE",
+      "name": "Release transaction storage when socket ends",
+      "category": "transport-connection",
+      "implementation": "IMPLEMENTED",
+      "exposure": "DEFAULT",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "PASSED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [
+        "tests/core/upstream-patches.test.ts"
+      ],
+      "selectedStrategy": "selective-port",
+      "selectedCandidate": "U02"
+    },
+    {
+      "id": "TRN-WIN-HYBRID-PLATFORM",
+      "name": "Advertise WIN_HYBRID instead of retired WIN32 platform",
+      "category": "transport-connection",
+      "implementation": "IMPLEMENTED",
+      "exposure": "DEFAULT",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "PASSED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [
+        "src/__tests__/binary/connection-deadlock.test.ts"
+      ],
+      "selectedStrategy": "upstream",
+      "selectedCandidate": "U01"
+    },
+    {
+      "id": "TRN-OFFLINE-CATCHUP-LOOP",
+      "name": "Continue requesting offline batches until catch-up ends",
+      "category": "transport-connection",
+      "implementation": "DEFERRED",
+      "exposure": "NOT_EXPORTED",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "NOT_TESTED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [],
+      "selectedStrategy": "defer",
+      "selectedCandidate": null
+    },
+    {
+      "id": "AUTH-PAIRING-CREDS",
+      "name": "QR & pairing code registration + Noise credentials",
+      "category": "pairing-auth",
+      "implementation": "IMPLEMENTED",
+      "exposure": "DEFAULT",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "PASSED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [
+        "src/__tests__/Utils/auth-utils.test.ts"
+      ],
+      "selectedStrategy": "upstream",
+      "selectedCandidate": "U01"
+    },
+    {
+      "id": "AUTH-STORAGE-CONTRACT",
+      "name": "Typed transactional AuthStorageAdapter & atomic file store",
+      "category": "pairing-auth",
+      "implementation": "IMPLEMENTED",
+      "exposure": "DEFAULT",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "PASSED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [
+        "tests/core/core-extensions.test.ts",
+        "tests/fault/invariants.test.ts"
+      ],
+      "selectedStrategy": "independent-implementation",
+      "selectedCandidate": null
+    },
+    {
+      "id": "AUTH-PROTO-POLLUTION-GUARD",
+      "name": "Prototype-pollution safe SignalKeyStore maps",
+      "category": "pairing-auth",
+      "implementation": "IMPLEMENTED",
+      "exposure": "DEFAULT",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "PASSED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [
+        "tests/core/upstream-patches.test.ts"
+      ],
+      "selectedStrategy": "selective-port",
+      "selectedCandidate": "F08"
+    },
+    {
+      "id": "ID-JID-NORMALIZATION",
+      "name": "Canonical JID decode, normalization & user comparison",
+      "category": "identity-addressing",
+      "implementation": "IMPLEMENTED",
+      "exposure": "DEFAULT",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "PASSED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [
+        "tests/fuzz/seeded-fuzz.test.ts"
+      ],
+      "selectedStrategy": "upstream",
+      "selectedCandidate": "U01"
+    },
+    {
+      "id": "ID-PN-LID-ISOLATION",
+      "name": "Per-session isolated IdentityResolver & bounded PN/LID cache",
+      "category": "identity-addressing",
+      "implementation": "IMPLEMENTED",
+      "exposure": "DEFAULT",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "PASSED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [
+        "tests/core/core-extensions.test.ts",
+        "tests/fault/invariants.test.ts",
+        "src/__tests__/Signal/lid-mapping.test.ts"
+      ],
+      "selectedStrategy": "independent-implementation",
+      "selectedCandidate": null
+    },
+    {
+      "id": "MSG-CORE-SEND-RECV",
+      "name": "Core text, quote, edit, delete, reaction, forward & receipts",
+      "category": "core-messaging",
+      "implementation": "IMPLEMENTED",
+      "exposure": "DEFAULT",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "PASSED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [
+        "src/__tests__/Utils/process-message.test.ts",
+        "tests/messaging/builders.test.ts"
+      ],
+      "selectedStrategy": "upstream",
+      "selectedCandidate": "U01"
+    },
+    {
+      "id": "MSG-EVENT-BUFFER-HARDENING",
+      "name": "Prototype-safe event-buffer & send-timestamp preservation",
+      "category": "core-messaging",
+      "implementation": "IMPLEMENTED",
+      "exposure": "DEFAULT",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "PASSED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [
+        "src/__tests__/Utils/event-buffer.test.ts",
+        "tests/core/upstream-patches.test.ts"
+      ],
+      "selectedStrategy": "selective-port",
+      "selectedCandidate": "F08"
+    },
+    {
+      "id": "MSG-KEEP-IN-CHAT",
+      "name": "Keep-in-chat (pin/unpin disappearing message) relay",
+      "category": "core-messaging",
+      "implementation": "IMPLEMENTED",
+      "exposure": "OPT_IN_EXPERIMENTAL",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "PASSED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [
+        "tests/messaging/builders.test.ts"
+      ],
+      "selectedStrategy": "selective-port",
+      "selectedCandidate": "F04"
+    },
+    {
+      "id": "MSG-BROADCAST-RELAY",
+      "name": "Broadcast list sender-key relay option",
+      "category": "core-messaging",
+      "implementation": "DEFERRED",
+      "exposure": "NOT_EXPORTED",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "NOT_TESTED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [],
+      "selectedStrategy": "selective-port",
+      "selectedCandidate": "F04"
+    },
+    {
+      "id": "MSG-POLL-VOTE-HELPER",
+      "name": "Poll creation & encrypted poll vote helper",
+      "category": "core-messaging",
+      "implementation": "IMPLEMENTED",
+      "exposure": "OPT_IN_EXPERIMENTAL",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "PASSED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [
+        "tests/messaging/builders.test.ts"
+      ],
+      "selectedStrategy": "independent-implementation",
+      "selectedCandidate": null
+    },
+    {
+      "id": "MSG-EPHEMERAL-VIEWONCE-INTEGRITY",
+      "name": "Preserve view-once & ephemeral privacy semantics",
+      "category": "core-messaging",
+      "implementation": "IMPLEMENTED",
+      "exposure": "DEFAULT",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "PASSED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [
+        "tests/messaging/builders.test.ts"
+      ],
+      "selectedStrategy": "upstream",
+      "selectedCandidate": "U01"
+    },
+    {
+      "id": "RICH-NATIVE-FLOW-BUTTONS",
+      "name": "Native Flow quick-reply, CTA URL/copy/call, list, location, address & flow builders",
+      "category": "rich-interactive",
+      "implementation": "IMPLEMENTED",
+      "exposure": "OPT_IN_EXPERIMENTAL",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "PASSED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [
+        "tests/messaging/builders.test.ts",
+        "tests/fuzz/seeded-fuzz.test.ts"
+      ],
+      "selectedStrategy": "combine-complementary",
+      "selectedCandidate": "F04"
+    },
+    {
+      "id": "RICH-CAROUSEL",
+      "name": "Interactive carousel message builder (extended card headers & footer audio)",
+      "category": "rich-interactive",
+      "implementation": "IMPLEMENTED",
+      "exposure": "OPT_IN_EXPERIMENTAL",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "PASSED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [
+        "tests/messaging/builders.test.ts"
+      ],
+      "selectedStrategy": "combine-complementary",
+      "selectedCandidate": "F04"
+    },
+    {
+      "id": "RICH-ALBUM-CONTAINER",
+      "name": "Multi-media album container builder",
+      "category": "rich-interactive",
+      "implementation": "IMPLEMENTED",
+      "exposure": "OPT_IN_EXPERIMENTAL",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "PASSED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [
+        "tests/messaging/builders.test.ts"
+      ],
+      "selectedStrategy": "independent-implementation",
+      "selectedCandidate": null
+    },
+    {
+      "id": "RICH-AI-RICH-RESPONSE",
+      "name": "AI Rich response builder (text, code, table, latex, map, grid)",
+      "category": "rich-interactive",
+      "implementation": "IMPLEMENTED",
+      "exposure": "OPT_IN_EXPERIMENTAL",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "PASSED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [
+        "tests/messaging/builders.test.ts"
+      ],
+      "selectedStrategy": "independent-implementation",
+      "selectedCandidate": null
+    },
+    {
+      "id": "RICH-SEMANTIC-FALLBACK",
+      "name": "Pre-send caller-approved semantic fallback",
+      "category": "rich-interactive",
+      "implementation": "IMPLEMENTED",
+      "exposure": "DEFAULT",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "PASSED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [
+        "tests/messaging/builders.test.ts",
+        "tests/fault/invariants.test.ts"
+      ],
+      "selectedStrategy": "independent-implementation",
+      "selectedCandidate": null
+    },
+    {
+      "id": "MED-CORE-CRYPT-STREAM",
+      "name": "Encrypted media stream upload/download & URL placeholder fix",
+      "category": "media",
+      "implementation": "IMPLEMENTED",
+      "exposure": "DEFAULT",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "PASSED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [
+        "src/__tests__/Utils/messages-media.test.ts",
+        "src/__tests__/Utils/messages-media-download.test.ts",
+        "tests/core/upstream-patches.test.ts"
+      ],
+      "selectedStrategy": "upstream",
+      "selectedCandidate": "U01"
+    },
+    {
+      "id": "MED-EXECFILE-REDOS-HARDENING",
+      "name": "Eliminate shell exec & base64 padding ReDoS in media utils",
+      "category": "media",
+      "implementation": "IMPLEMENTED",
+      "exposure": "DEFAULT",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "PASSED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [
+        "tests/core/upstream-patches.test.ts"
+      ],
+      "selectedStrategy": "selective-port",
+      "selectedCandidate": "F08"
+    },
+    {
+      "id": "MED-SSRF-BOUNDED-FETCH",
+      "name": "SSRF-safe URL validator & bounded streaming media fetcher",
+      "category": "media",
+      "implementation": "IMPLEMENTED",
+      "exposure": "DEFAULT",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "PASSED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [
+        "tests/media/media-safety.test.ts",
+        "tests/fault/invariants.test.ts",
+        "tests/fuzz/seeded-fuzz.test.ts"
+      ],
+      "selectedStrategy": "independent-implementation",
+      "selectedCandidate": null
+    },
+    {
+      "id": "MED-AUDIO-NORM-WAVEFORM",
+      "name": "Optional audio normalization & graceful optional peer-dep media wrappers",
+      "category": "media",
+      "implementation": "IMPLEMENTED",
+      "exposure": "OPT_IN_EXPERIMENTAL",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "PARTIAL",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [
+        "tests/media/media-safety.test.ts"
+      ],
+      "selectedStrategy": "combine-complementary",
+      "selectedCandidate": "F04"
+    },
+    {
+      "id": "MED-STICKER-PACK",
+      "name": "Sticker pack metadata & builder",
+      "category": "media",
+      "implementation": "IMPLEMENTED",
+      "exposure": "OPT_IN_EXPERIMENTAL",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "PASSED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [
+        "tests/messaging/builders.test.ts"
+      ],
+      "selectedStrategy": "independent-implementation",
+      "selectedCandidate": null
+    },
+    {
+      "id": "GRP-CORE-COMMUNITY",
+      "name": "Group & community metadata, membership & announcement operations",
+      "category": "group-community",
+      "implementation": "IMPLEMENTED",
+      "exposure": "DEFAULT",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "PASSED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [
+        "src/__tests__/Socket/groups.test.ts"
+      ],
+      "selectedStrategy": "upstream",
+      "selectedCandidate": "U01"
+    },
+    {
+      "id": "GRP-ROLE-PERMISSION-VALIDATOR",
+      "name": "Role-aware group/community permission & history-bundle helpers",
+      "category": "group-community",
+      "implementation": "IMPLEMENTED",
+      "exposure": "OPT_IN_EXPERIMENTAL",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "PASSED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [
+        "tests/domain/protocol-domain.test.ts"
+      ],
+      "selectedStrategy": "independent-implementation",
+      "selectedCandidate": null
+    },
+    {
+      "id": "CH-NEWSLETTER-EXPLICIT",
+      "name": "Explicit caller-initiated newsletter/channel operations",
+      "category": "status-newsletter-channels",
+      "implementation": "IMPLEMENTED",
+      "exposure": "OPT_IN_EXPERIMENTAL",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "PASSED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [
+        "tests/domain/protocol-domain.test.ts"
+      ],
+      "selectedStrategy": "independent-implementation",
+      "selectedCandidate": null
+    },
+    {
+      "id": "CH-STATUS-SCOPED-PUBLICATION",
+      "name": "Status publication helpers & scoped session awareness",
+      "category": "status-newsletter-channels",
+      "implementation": "IMPLEMENTED",
+      "exposure": "OPT_IN_EXPERIMENTAL",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "PASSED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [
+        "tests/domain/protocol-domain.test.ts"
+      ],
+      "selectedStrategy": "independent-implementation",
+      "selectedCandidate": null
+    },
+    {
+      "id": "BIZ-PRIVACY-PROFILES",
+      "name": "Contacts, business profile/catalog, privacy settings & URL check hardening",
+      "category": "contacts-business-privacy",
+      "implementation": "IMPLEMENTED",
+      "exposure": "DEFAULT",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "PASSED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [
+        "src/__tests__/Socket/chats.test.ts"
+      ],
+      "selectedStrategy": "selective-port",
+      "selectedCandidate": "F08"
+    },
+    {
+      "id": "BIZ-PAYMENT-ORDER-DISPLAY",
+      "name": "Schema-backed order/payment display message builders (no execution)",
+      "category": "contacts-business-privacy",
+      "implementation": "IMPLEMENTED",
+      "exposure": "OPT_IN_EXPERIMENTAL",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "PASSED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [
+        "tests/messaging/builders.test.ts"
+      ],
+      "selectedStrategy": "independent-implementation",
+      "selectedCandidate": null
+    },
+    {
+      "id": "CALL-SIGNALING-SAFE",
+      "name": "Call signaling parser & explicit call rejection helper",
+      "category": "calling",
+      "implementation": "IMPLEMENTED",
+      "exposure": "OPT_IN_EXPERIMENTAL",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "PASSED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [
+        "tests/domain/protocol-domain.test.ts"
+      ],
+      "selectedStrategy": "independent-implementation",
+      "selectedCandidate": null
+    },
+    {
+      "id": "STR-APPSTATE-HISTORY",
+      "name": "App-state LTHash sync & history sync decoding",
+      "category": "storage-sync",
+      "implementation": "IMPLEMENTED",
+      "exposure": "DEFAULT",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "PASSED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [
+        "src/__tests__/Utils/history.test.ts",
+        "src/__tests__/Utils/app-state-sync-resilience.test.ts"
+      ],
+      "selectedStrategy": "upstream",
+      "selectedCandidate": "U01"
+    },
+    {
+      "id": "STR-EVENT-DEDUP",
+      "name": "Per-session bounded TTL event/message deduplicator",
+      "category": "storage-sync",
+      "implementation": "IMPLEMENTED",
+      "exposure": "DEFAULT",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "PASSED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [
+        "tests/core/core-extensions.test.ts",
+        "tests/fault/invariants.test.ts"
+      ],
+      "selectedStrategy": "independent-implementation",
+      "selectedCandidate": null
+    },
+    {
+      "id": "PRO-WAPROTO-CANONICAL",
+      "name": "Canonical WAProto schema, bindings & generator cwd fix",
+      "category": "protocol-schema",
+      "implementation": "IMPLEMENTED",
+      "exposure": "DEFAULT",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "PASSED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [
+        "src/__tests__/proto-tojson-long.test.ts",
+        "tests/fuzz/seeded-fuzz.test.ts"
+      ],
+      "selectedStrategy": "upstream",
+      "selectedCandidate": "U01"
+    },
+    {
+      "id": "PRO-WABINARY-CODEC",
+      "name": "WABinary stanza encoder/decoder & typed IQ helpers",
+      "category": "protocol-schema",
+      "implementation": "IMPLEMENTED",
+      "exposure": "DEFAULT",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "PASSED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [
+        "tests/domain/protocol-domain.test.ts",
+        "tests/fuzz/seeded-fuzz.test.ts"
+      ],
+      "selectedStrategy": "combine-complementary",
+      "selectedCandidate": "U01"
+    },
+    {
+      "id": "DX-FEATURE-REGISTRY",
+      "name": "Typed FeatureRegistry, availability policy & compatibility shims",
+      "category": "developer-experience",
+      "implementation": "IMPLEMENTED",
+      "exposure": "DEFAULT",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "PASSED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [
+        "tests/core/core-extensions.test.ts"
+      ],
+      "selectedStrategy": "independent-implementation",
+      "selectedCandidate": null
+    },
+    {
+      "id": "DX-REDACTED-DIAGNOSTICS",
+      "name": "Typed ZoBaileysError hierarchy, secret-redacting logger & instance metrics",
+      "category": "developer-experience",
+      "implementation": "IMPLEMENTED",
+      "exposure": "DEFAULT",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "PASSED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [
+        "tests/core/core-extensions.test.ts",
+        "tests/security/no-side-effects.test.ts"
+      ],
+      "selectedStrategy": "independent-implementation",
+      "selectedCandidate": null
+    },
+    {
+      "id": "SEC-NO-OUTBOUND-NO-AUTOFOLLOW",
+      "name": "Zero unsolicited outbound traffic & zero hidden account actions",
+      "category": "performance-security",
+      "implementation": "IMPLEMENTED",
+      "exposure": "DEFAULT",
+      "applicableDimensions": [
+        "unit",
+        "wire",
+        "mock",
+        "server",
+        "delivery",
+        "rendering",
+        "interaction"
+      ],
+      "verification": {
+        "offline": "PASSED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "NOT_TESTED",
+      "tests": [
+        "tests/security/no-side-effects.test.ts"
+      ],
+      "selectedStrategy": "independent-implementation",
+      "selectedCandidate": null
+    },
+    {
+      "id": "REJ-ABUSE-WASM-VOIP",
+      "name": "Exclusion of unreviewed WASM VoIP, auto-follow & unbounded fetch patterns",
+      "category": "performance-security",
+      "implementation": "REJECTED",
+      "exposure": "NOT_EXPORTED",
+      "applicableDimensions": [
+        "exclusion_verified"
+      ],
+      "verification": {
+        "offline": "EXCLUDED_VERIFIED",
+        "serverAcceptance": "NOT_TESTED",
+        "delivery": "NOT_TESTED",
+        "clientRendering": "NOT_VERIFIED_ON_CLIENT",
+        "interaction": "NOT_TESTED",
+        "stability": "NOT_TESTED"
+      },
+      "liveStatus": "BLOCKED_PERMANENT_EXCLUSION",
+      "tests": [],
+      "selectedStrategy": "reject",
+      "selectedCandidate": null
+    }
+  ]
+}

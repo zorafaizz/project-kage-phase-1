@@ -28,9 +28,19 @@ const WorkerCommandSchema = z.discriminatedUnion('type', [
     caseId: z.string(),
     mode: z.enum(['offline', 'mock', 'live']),
     targetAlias: z.enum(['wa-01', 'wa-02', 'wa-03', 'wa-04']),
+    requiresStateChange: z.boolean().default(false),
     operation: z.discriminatedUnion('kind', [
       z.object({ kind: z.literal('send.text'), text: z.string().min(1).max(512) }),
-      z.object({ kind: z.literal('send.native_flow'), bodyText: z.string().min(1).max(256) }),
+      z.object({
+        kind: z.literal('send.native_flow'),
+        bodyText: z.string().min(1).max(256),
+        fallbackAllowed: z.boolean().default(false),
+        buttons: z
+          .array(z.object({ id: z.string().min(1).max(64), displayText: z.string().min(1).max(64) }))
+          .min(1)
+          .max(3)
+          .default([{ id: 'kage-btn-1', displayText: 'Confirm' }])
+      }),
       z.object({ kind: z.literal('send.poll'), name: z.string().min(1), options: z.array(z.string()).min(2) }),
       z.object({ kind: z.literal('health.ping') })
     ])
@@ -197,8 +207,12 @@ async function main(): Promise<void> {
         }
         const m = approvals.loadManifest();
         const expMs = m.expiresAt ? Date.parse(m.expiresAt) : NaN;
+        const bound = m.engineBindings[init.alias];
         if (
           m.mode !== 'live_approved' ||
+          !m.ownerAck.dedicatedTestAccounts ||
+          !m.ownerAck.serviceTermsReviewed ||
+          !m.ownerAck.residualRootRiskAccepted ||
           !Number.isFinite(expMs) ||
           expMs <= Date.now() ||
           !m.allowedScenarioIds.includes(cmd.caseId) ||
@@ -212,6 +226,24 @@ async function main(): Promise<void> {
           });
           return;
         }
+        if (!bound || bound.engineRole !== init.engineRole || bound.tarballSha256 !== manifest.tarballSha256) {
+          sendFrame({
+            type: 'reply',
+            id: cmd.id,
+            ok: true,
+            data: { status: 'BLOCKED', reason: 'worker-manifest-binding-mismatch', workerPid: process.pid }
+          });
+          return;
+        }
+        if (cmd.requiresStateChange && !m.allowStateChanges) {
+          sendFrame({
+            type: 'reply',
+            id: cmd.id,
+            ok: true,
+            data: { status: 'BLOCKED', reason: 'worker-state-changes-disallowed', workerPid: process.pid }
+          });
+          return;
+        }
         const targetJid = approvals.resolveTargetJid(cmd.targetAlias);
         if (!targetJid) {
           sendFrame({
@@ -222,15 +254,34 @@ async function main(): Promise<void> {
           });
           return;
         }
+        const opPayload: Record<string, unknown> =
+          cmd.operation.kind === 'health.ping'
+            ? { kind: 'health.ping' }
+            : cmd.operation.kind === 'send.native_flow'
+              ? {
+                  kind: 'send.native_flow',
+                  to: targetJid,
+                  bodyText: cmd.operation.bodyText,
+                  fallbackAllowed: cmd.operation.fallbackAllowed,
+                  buttons: cmd.operation.buttons
+                }
+              : { ...cmd.operation, to: targetJid };
+
         const opRes = await liveAdapter.perform(
-          { ...cmd.operation, to: targetJid },
+          opPayload,
           { runId: cmd.runId, caseId: cmd.caseId, signal: new AbortController().signal, deadlineMs: 15_000 }
         );
+        const mappedStatus =
+          opRes.status === 'accepted' || opRes.status === 'delivered'
+            ? 'SUCCEEDED'
+            : opRes.status === 'ambiguous' || opRes.status === 'unknown'
+              ? 'INCONCLUSIVE'
+              : 'FAILED';
         sendFrame({
           type: 'reply',
           id: cmd.id,
           ok: true,
-          data: { status: opRes.status === 'accepted' || opRes.status === 'delivered' ? 'SUCCEEDED' : 'FAILED', ...opRes, workerPid: process.pid }
+          data: { status: mappedStatus, ...opRes, workerPid: process.pid }
         });
         return;
       }

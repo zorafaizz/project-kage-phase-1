@@ -135,6 +135,23 @@ describe('KageLab Orchestrator, Workers, Schema & MCP', () => {
     })) as { result: { content: Array<{ text: string }> } };
     expect(runResp.result.content[0]?.text).toContain('SUCCEEDED');
 
+    const liveBlockedResp = (await mcp.handleRpcRequest({
+      jsonrpc: '2.0',
+      id: 41,
+      method: 'tools/call',
+      params: { name: 'run_feature_test', arguments: { scenarioId: 'MSG-TEXT-001', mode: 'live' } }
+    })) as { result: { content: Array<{ text: string }> } };
+    expect(JSON.parse(liveBlockedResp.result.content[0]!.text).status).toBe('BLOCKED');
+
+    await expect(
+      mcp.handleRpcRequest({
+        jsonrpc: '2.0',
+        id: 42,
+        method: 'tools/call',
+        params: { name: 'run_feature_test', arguments: { scenarioId: '', mode: 'invalid' } }
+      })
+    ).rejects.toThrow();
+
     await expect(
       mcp.handleRpcRequest({
         jsonrpc: '2.0',
@@ -151,6 +168,17 @@ describe('KageLab Orchestrator, Workers, Schema & MCP', () => {
       params: { name: 'stop_all_tests', arguments: {} }
     })) as { result: { content: Array<{ text: string }> } };
     expect(stopResp.result.content[0]?.text).toContain('"killSwitchActive": true');
+
+    const blockedAfterStop = (await mcp.handleRpcRequest({
+      jsonrpc: '2.0',
+      id: 7,
+      method: 'tools/call',
+      params: { name: 'run_feature_test', arguments: { scenarioId: 'MSG-TEXT-001', mode: 'mock' } }
+    })) as { result: { content: Array<{ text: string }> } };
+    expect(JSON.parse(blockedAfterStop.result.content[0]!.text)).toMatchObject({
+      status: 'BLOCKED',
+      reason: 'kill-switch-active'
+    });
 
     mcp.close();
   });
