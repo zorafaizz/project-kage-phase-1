@@ -148,6 +148,7 @@ export class WebPairingManager {
       authDir: params.sessionDir,
       engineModule: engineMod,
       useUpstreamMultiFileAuth: params.engineRole === 'upstream',
+      resolveLatestWaVersion: true,
       connectTimeoutMs: params.timeoutMs,
       build: {
         engine: params.engineRole,

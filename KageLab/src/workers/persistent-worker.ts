@@ -101,6 +101,7 @@ async function main(): Promise<void> {
       authDir: sessionDir,
       engineModule: engineMod,
       useUpstreamMultiFileAuth: init.engineRole === 'upstream',
+      resolveLatestWaVersion: true,
       build: {
         engine: init.engineRole,
         commit: init.engineRole,

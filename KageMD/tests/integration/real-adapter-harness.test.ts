@@ -334,4 +334,123 @@ describe('RealZoBaileysAdapter Integration with Injected Socket Harness', () => 
 
     await adapter.stop(ctx);
   });
+
+  it('resolves and caches latest WA Web version only when resolveLatestWaVersion is enabled, and classifies 405 cleanly', async () => {
+    const dir = await makeTempDir('kagemd-wa-version-');
+
+    const build = {
+      engine: 'candidate' as const,
+      commit: 'test-commit',
+      digest: 'sha256:test',
+      version: '1.0.0'
+    };
+
+    // 1) Default (resolveLatestWaVersion omitted/false): never fetches WA version or injects version
+    let defaultFetchCount = 0;
+    const defaultConfigs: Array<Record<string, unknown>> = [];
+    const defaultAdapter = new RealZoBaileysAdapter({
+      sessionId: 'wa-ver-default',
+      authDir: path.join(dir, 'default'),
+      build,
+      engineModule: {
+        fetchLatestWaWebVersion: async () => {
+          defaultFetchCount += 1;
+          return { version: [2, 3000, 1057516231], isLatest: true };
+        }
+      },
+      socketFactory: (cfg) => {
+        defaultConfigs.push(cfg as Record<string, unknown>);
+        const s = new FakeRealSocket();
+        queueMicrotask(() => s.ev.emit('connection.update', { connection: 'open' }));
+        return s;
+      }
+    });
+
+    const ctxDefault = {
+      runId: 'run-ver-default',
+      caseId: 'case-ver-default',
+      signal: new AbortController().signal,
+      deadlineMs: 2000
+    };
+    await defaultAdapter.start(ctxDefault);
+    expect(defaultFetchCount).toBe(0);
+    expect(defaultConfigs[0]?.version).toBeUndefined();
+    await defaultAdapter.stop(ctxDefault);
+
+    // 2) Enabled (resolveLatestWaVersion: true): fetches once, caches across 515 restart
+    let enabledFetchCount = 0;
+    const enabledConfigs: Array<Record<string, unknown>> = [];
+    const enabledSockets: FakeRealSocket[] = [];
+    const enabledAdapter = new RealZoBaileysAdapter({
+      sessionId: 'wa-ver-enabled',
+      authDir: path.join(dir, 'enabled'),
+      build,
+      resolveLatestWaVersion: true,
+      engineModule: {
+        fetchLatestWaWebVersion: async () => {
+          enabledFetchCount += 1;
+          return { version: [2, 3000, 1057516231], isLatest: true };
+        }
+      },
+      socketFactory: (cfg) => {
+        enabledConfigs.push(cfg as Record<string, unknown>);
+        const s = new FakeRealSocket();
+        enabledSockets.push(s);
+        const genIdx = enabledSockets.length;
+        queueMicrotask(() => {
+          if (genIdx === 1) {
+            s.ev.emit('connection.update', {
+              connection: 'close',
+              lastDisconnect: { error: { output: { statusCode: 515 } } }
+            });
+          } else {
+            s.ev.emit('connection.update', { connection: 'open' });
+          }
+        });
+        return s;
+      }
+    });
+
+    const ctxEnabled = {
+      runId: 'run-ver-enabled',
+      caseId: 'case-ver-enabled',
+      signal: new AbortController().signal,
+      deadlineMs: 2000
+    };
+    await enabledAdapter.start(ctxEnabled);
+    expect(enabledFetchCount).toBe(1);
+    expect(enabledConfigs).toHaveLength(2);
+    expect(enabledConfigs[0]?.version).toEqual([2, 3000, 1057516231]);
+    expect(enabledConfigs[1]?.version).toEqual([2, 3000, 1057516231]);
+    await enabledAdapter.stop(ctxEnabled);
+
+    // 3) 405 disconnect maps to ERR_LIFECYCLE_INVALID with waVersion context
+    const adapter405 = new RealZoBaileysAdapter({
+      sessionId: 'wa-ver-405',
+      authDir: path.join(dir, 'status405'),
+      build,
+      waVersion: [2, 3000, 1043857760],
+      socketFactory: () => {
+        const s = new FakeRealSocket();
+        queueMicrotask(() =>
+          s.ev.emit('connection.update', {
+            connection: 'close',
+            lastDisconnect: { error: { output: { statusCode: 405 } } }
+          })
+        );
+        return s;
+      }
+    });
+    const ctx405 = {
+      runId: 'run-ver-405',
+      caseId: 'case-ver-405',
+      signal: new AbortController().signal,
+      deadlineMs: 2000
+    };
+    await expect(adapter405.start(ctx405)).rejects.toMatchObject({
+      code: 'ERR_LIFECYCLE_INVALID',
+      message: expect.stringContaining('waVersion=2.3000.1043857760')
+    });
+    await adapter405.stop(ctx405);
+  });
 });

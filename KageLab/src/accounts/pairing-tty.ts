@@ -158,6 +158,7 @@ export async function pairAccountInteractive(opts: TtyPairingOptions): Promise<{
     authDir: sessionDir,
     engineModule: engineMod,
     useUpstreamMultiFileAuth: engineRole === 'upstream',
+    resolveLatestWaVersion: true,
     connectTimeoutMs: timeoutMs,
     build: {
       engine: engineRole,

@@ -49,6 +49,11 @@ export interface BaileysEngineModule {
   makeWASocket?: (config: Partial<UserFacingSocketConfig>) => SocketLike;
   default?: (config: Partial<UserFacingSocketConfig>) => SocketLike;
   useMultiFileAuthState?: (folder: string) => Promise<{ state: AuthenticationState; saveCreds: () => Promise<void> }>;
+  fetchLatestWaWebVersion?: (options?: Record<string, unknown>) => Promise<{
+    version: [number, number, number];
+    isLatest: boolean;
+    error?: unknown;
+  }>;
   AtomicFileAuthAdapter?: typeof AtomicFileAuthAdapter;
   toBaileysAuthState?: typeof toBaileysAuthState;
   DisconnectReason?: Record<string, number>;
@@ -66,6 +71,8 @@ export interface RealZoBaileysAdapterOptions {
   socketFactory?: (config: Partial<UserFacingSocketConfig>) => SocketLike;
   authAdapter?: AuthStorageAdapter;
   useUpstreamMultiFileAuth?: boolean;
+  waVersion?: [number, number, number];
+  resolveLatestWaVersion?: boolean;
   connectTimeoutMs?: number;
   sendTimeoutMs?: number;
   maxRestartRequiredAttempts?: number;
@@ -127,6 +134,8 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
   private connectWaiter: ConnectionWaiter | null = null;
   private lastConnectError: Error | null = null;
   private activeConnectCtx: OperationContext | null = null;
+  private readonly resolveLatestWaVersion: boolean;
+  private resolvedWaVersion?: [number, number, number];
 
   constructor(options: RealZoBaileysAdapterOptions) {
     this.sessionId = options.sessionId;
@@ -140,6 +149,8 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
     }
     this.socketFactory = resolvedSocketFn;
     this.useUpstreamMultiFileAuth = options.useUpstreamMultiFileAuth ?? false;
+    this.resolveLatestWaVersion = options.resolveLatestWaVersion ?? false;
+    this.resolvedWaVersion = options.waVersion;
 
     const AdapterCtor = this.engine.AtomicFileAuthAdapter ?? AtomicFileAuthAdapter;
     this.authAdapter =
@@ -246,6 +257,36 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
     }
     const toStateFn = this.engine.toBaileysAuthState ?? toBaileysAuthState;
     return toStateFn(this.authAdapter);
+  }
+
+  private async resolveWaVersion(): Promise<[number, number, number] | undefined> {
+    if (this.resolvedWaVersion) {
+      return this.resolvedWaVersion;
+    }
+    if (!this.resolveLatestWaVersion) {
+      return undefined;
+    }
+    const fetchFn = this.engine.fetchLatestWaWebVersion;
+    if (typeof fetchFn !== 'function') {
+      return undefined;
+    }
+    try {
+      const res = await fetchFn();
+      if (
+        Array.isArray(res?.version) &&
+        res.version.length === 3 &&
+        res.version.every((n) => typeof n === 'number' && Number.isFinite(n))
+      ) {
+        const tuple: [number, number, number] = [res.version[0], res.version[1], res.version[2]];
+        if (res.isLatest !== false) {
+          this.resolvedWaVersion = tuple;
+        }
+        return tuple;
+      }
+    } catch {
+      // Fall back cleanly to engine default version if live WA Web version lookup fails
+    }
+    return undefined;
   }
 
   private ensureConnectWaiter(): ConnectionWaiter {
@@ -370,6 +411,7 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
 
     const { state, saveCreds } = await this.resolveAuthState();
     this.saveCredsFn = saveCreds;
+    const waVersion = await this.resolveWaVersion();
 
     const silentLogger = {
       level: 'silent',
@@ -386,7 +428,8 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
       auth: state,
       printQRInTerminal: false,
       logger: silentLogger as unknown as UserFacingSocketConfig['logger'],
-      connectTimeoutMs: this.connectTimeoutMs
+      connectTimeoutMs: this.connectTimeoutMs,
+      ...(waVersion ? { version: waVersion } : {})
     });
     this.activeSocket = sock;
 
@@ -502,9 +545,16 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
             sessionId: this.sessionId,
             metadata: { state: 'FAILED', statusCode }
           });
-          this.settleWaiterError(
-            new KageError(`Restricted/auth disconnect status=${String(statusCode)}`, 'ERR_PERMISSION_DENIED')
-          );
+          const err =
+            statusCode === 405
+              ? new KageError(
+                  `WA client version/handshake rejected status=405 (waVersion=${
+                    this.resolvedWaVersion ? this.resolvedWaVersion.join('.') : 'default'
+                  })`,
+                  'ERR_LIFECYCLE_INVALID'
+                )
+              : new KageError(`Restricted/auth disconnect status=${String(statusCode)}`, 'ERR_PERMISSION_DENIED');
+          this.settleWaiterError(err);
         } else if (statusCode === dr.restartRequired && !this.intentionalStop) {
           void this.handleRestartRequired(gen, sock, ctx);
         } else if (!this.intentionalStop) {
