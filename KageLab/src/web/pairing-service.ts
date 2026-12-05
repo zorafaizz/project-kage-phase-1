@@ -46,7 +46,7 @@ export interface ActivePairingSnapshot {
 
 export interface WebActivityEvent {
   id: string;
-  category: 'pairing' | 'lifecycle' | 'runs' | 'policy';
+  category: 'pairing' | 'lifecycle' | 'runs' | 'policy' | 'proto';
   type: string;
   timestamp: string;
   alias?: string;

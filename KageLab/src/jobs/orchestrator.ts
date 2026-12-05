@@ -246,10 +246,13 @@ export class JobOrchestrator {
       )
       .run(runId, scenario.id, params.mode, engineRole, scenario.recipientAlias, spec.gitCommit, expectedDigest, idemp, now, now);
 
+    const senderAlias = engineRole === 'candidate' ? 'wa-01' : engineRole === 'stable' ? 'wa-02' : 'wa-03';
+    const policyAccountAlias =
+      scenario.recipientAlias === 'test-group-01' ? senderAlias : scenario.recipientAlias;
     const policyDecision = this.policy.evaluateExecution({
       mode: params.mode,
       scenarioId: scenario.id,
-      accountAlias: scenario.recipientAlias,
+      accountAlias: policyAccountAlias,
       targetAlias: scenario.recipientAlias,
       requiresStateChange: true
     });

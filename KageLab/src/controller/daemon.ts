@@ -333,11 +333,11 @@ export class KageLabController {
     }
     if (req.method === 'scenario.run') {
       const alias = String(req.params.from ?? 'wa-01') as WorkerAlias;
-      const targetAlias = String(req.params.to ?? 'wa-02') as 'wa-01' | 'wa-02' | 'wa-03' | 'wa-04';
+      const targetAlias = String(req.params.to ?? 'wa-02') as 'wa-01' | 'wa-02' | 'wa-03' | 'wa-04' | 'test-group-01';
       if (!['wa-01', 'wa-02', 'wa-03'].includes(alias)) {
         throw new Error(`Invalid sender worker alias: ${alias}`);
       }
-      if (!['wa-01', 'wa-02', 'wa-03', 'wa-04'].includes(targetAlias)) {
+      if (!['wa-01', 'wa-02', 'wa-03', 'wa-04', 'test-group-01'].includes(targetAlias)) {
         throw new Error(`Invalid targetAlias: ${targetAlias}`);
       }
       const scenarioId = String(req.params.scenarioId ?? '');
@@ -378,7 +378,8 @@ export class KageLabController {
         };
       }
 
-      const requiresStateChange = scenario.operation.kind !== 'health.ping';
+      const requiresStateChange =
+        scenario.operation.kind !== 'health.ping' && scenario.operation.kind !== 'group.metadata';
       if (mode === 'live') {
         const auth = this.approvals.authorizeLiveOperation({
           db: this.db,

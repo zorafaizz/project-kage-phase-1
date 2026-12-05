@@ -9,7 +9,7 @@ import {
   RealZoBaileysAdapter,
   type SocketLike
 } from '../../src/index.js';
-import { MemoryAuthAdapter, type AuthStorageAdapter } from 'zobaileys';
+import { MemoryAuthAdapter, buildNativeFlowButtonsMessage, type AuthStorageAdapter } from 'zobaileys';
 
 const tmpDirs: string[] = [];
 
@@ -122,7 +122,7 @@ describe('RealZoBaileysAdapter Integration with Injected Socket Harness', () => 
     await runtime.start();
     expect(sockets).toHaveLength(1);
     expect(qrs).toEqual(['SYNTHETIC-QR-PAYLOAD']);
-    expect(adapter.getAttachedListenerCount()).toBe(5);
+    expect(adapter.getAttachedListenerCount()).toBe(6);
 
     const code = await adapter.requestPairingCode('10000000001');
     expect(code).toBe('KAGE-0001');
@@ -452,5 +452,178 @@ describe('RealZoBaileysAdapter Integration with Injected Socket Harness', () => 
       message: expect.stringContaining('waVersion=2.3000.1043857760')
     });
     await adapter405.stop(ctx405);
+  });
+
+  it('supports edit, delete, group operations, self identity normalization, raw message listener, read receipt, and opt-in native flow relay', async () => {
+    const dir = await makeTempDir('kagemd-live-ops-');
+    const relayCalls: Array<{ jid: string; msg: Record<string, unknown>; opts?: Record<string, unknown> }> = [];
+    const readKeys: Array<{ id?: string | null; remoteJid?: string | null }> = [];
+    const presenceCalls: Array<{ type: string; toJid?: string }> = [];
+
+    class ExtendedFakeSocket extends FakeRealSocket {
+      public user = { id: '62811110001:42@s.whatsapp.net', lid: '99887766:1@lid' };
+      async groupCreate(subject: string, participants: string[]) {
+        return {
+          id: '120363999000111@g.us',
+          subject,
+          participants: participants.map((id) => ({ id }))
+        };
+      }
+      async groupFetchAllParticipating() {
+        return {
+          '120363999000111@g.us': {
+            id: '120363999000111@g.us',
+            subject: 'KAGE Lab Protobuf Test',
+            participants: [{ id: '62811110001@s.whatsapp.net' }, { id: '62811110002@s.whatsapp.net' }]
+          }
+        };
+      }
+      async groupMetadata(jid: string) {
+        return {
+          id: jid,
+          subject: 'KAGE Lab Protobuf Test',
+          size: 2,
+          participants: [{ id: '62811110001@s.whatsapp.net', admin: 'superadmin' }, { id: '62811110002@s.whatsapp.net' }]
+        };
+      }
+      async sendPresenceUpdate(type: string, toJid?: string) {
+        presenceCalls.push({ type, toJid });
+      }
+      async readMessages(keys: Array<{ id?: string | null; remoteJid?: string | null }>) {
+        readKeys.push(...keys);
+      }
+      async relayMessage(jid: string, msg: Record<string, unknown>, opts?: Record<string, unknown>) {
+        relayCalls.push({ jid, msg, opts });
+        return String(opts?.messageId ?? 'relayed-nf-1');
+      }
+    }
+
+    let sockRef!: ExtendedFakeSocket;
+    const adapter = new RealZoBaileysAdapter({
+      sessionId: 'wa-01',
+      authDir: path.join(dir, 'auth'),
+      authAdapter: new MemoryAuthAdapter(),
+      enabledExperimentalFeatures: ['RICH-NATIVE-FLOW-BUTTONS'],
+      build: {
+        engine: 'candidate',
+        commit: 'test-commit',
+        digest: 'sha256:test',
+        version: '0.0.0-dev.2'
+      },
+      engineModule: {
+        buildNativeFlowButtonsMessage,
+        generateWAMessageFromContent: (_jid, message) => ({
+          key: { id: 'nf-msg-100', remoteJid: '120363999000111@g.us', fromMe: true },
+          message
+        })
+      },
+      socketFactory: () => {
+        sockRef = new ExtendedFakeSocket();
+        queueMicrotask(() => sockRef.ev.emit('connection.update', { connection: 'open' }));
+        return sockRef as unknown as SocketLike;
+      }
+    });
+
+    const events: Array<{ kind: string; ackStatus?: string }> = [];
+    const rawMsgs: string[] = [];
+    adapter.subscribe((e) => events.push({ kind: e.kind, ackStatus: e.ackStatus }));
+    adapter.onRawMessage((m) => {
+      if (m.key?.id) rawMsgs.push(m.key.id);
+    });
+
+    const ctx = {
+      runId: 'run-live-ops',
+      caseId: 'case-live-ops',
+      signal: new AbortController().signal,
+      deadlineMs: 2000
+    };
+    await adapter.start(ctx);
+
+    expect(adapter.getSelfIdentity()).toEqual({
+      jid: '62811110001@s.whatsapp.net',
+      lid: '99887766@lid'
+    });
+
+    const created = await adapter.createTestGroup('KAGE Lab Protobuf Test', ['62811110002@s.whatsapp.net']);
+    expect(created.id).toBe('120363999000111@g.us');
+    const groups = await adapter.listParticipatingGroups();
+    expect(groups).toHaveLength(1);
+    expect(groups[0]?.participantCount).toBe(2);
+
+    const metaRes = await adapter.perform(
+      { kind: 'group.metadata', to: '120363999000111@g.us' } as any,
+      ctx
+    );
+    expect(metaRes.status).toBe('accepted');
+    expect(metaRes.evidence.groupSubject).toBe('KAGE Lab Protobuf Test');
+    expect(metaRes.evidence.participantCount).toBe(2);
+
+    const editRes = await adapter.perform(
+      {
+        kind: 'send.edit',
+        to: '120363999000111@g.us',
+        targetMessageId: 'orig-1',
+        newText: '[SYNTHETIC] edited'
+      } as any,
+      ctx
+    );
+    expect(editRes.status).toBe('accepted');
+    expect(sockRef.sentCalls[0]?.content).toEqual({
+      text: '[SYNTHETIC] edited',
+      edit: { remoteJid: '120363999000111@g.us', id: 'orig-1', fromMe: true }
+    });
+
+    const delRes = await adapter.perform(
+      {
+        kind: 'send.delete',
+        to: '120363999000111@g.us',
+        targetMessageId: 'orig-1'
+      } as any,
+      ctx
+    );
+    expect(delRes.status).toBe('accepted');
+    expect(sockRef.sentCalls[1]?.content).toEqual({
+      delete: { remoteJid: '120363999000111@g.us', id: 'orig-1', fromMe: true }
+    });
+
+    const nfRes = await adapter.perform(
+      {
+        kind: 'send.native_flow',
+        to: '120363999000111@g.us',
+        bodyText: '[SYNTHETIC] Choose button',
+        fallbackAllowed: false,
+        buttons: [{ id: 'b1', displayText: 'Opt 1' }]
+      } as any,
+      ctx
+    );
+    expect(nfRes.status).toBe('accepted');
+    expect(nfRes.messageId).toBe('nf-msg-100');
+    expect(nfRes.usedFallback).toBe(false);
+    expect(nfRes.evidence.relayedInteractive).toBe(true);
+    expect(relayCalls).toHaveLength(1);
+
+    await adapter.sendPresence('composing', '120363999000111@g.us');
+    expect(presenceCalls).toEqual([{ type: 'composing', toJid: '120363999000111@g.us' }]);
+
+    await adapter.markRead({ remoteJid: '120363999000111@g.us', id: 'rx-1' });
+    expect(readKeys).toHaveLength(1);
+
+    sockRef.ev.emit('messages.upsert', {
+      type: 'notify',
+      messages: [{ key: { id: 'rx-raw-1', remoteJid: '120363999000111@g.us' }, message: { conversation: 'hi' } }]
+    });
+    sockRef.ev.emit('message-receipt.update', [
+      { key: { id: 'nf-msg-100', remoteJid: '120363999000111@g.us' }, receipt: { readTimestamp: 999 } }
+    ]);
+    sockRef.ev.emit('presence.update', {
+      id: '120363999000111@g.us',
+      presences: { '62811110002@s.whatsapp.net': { lastKnownPresence: 'composing' } }
+    });
+
+    expect(rawMsgs).toEqual(['rx-raw-1']);
+    expect(events.some((e) => e.kind === 'message.ack' && e.ackStatus === 'read')).toBe(true);
+    expect(events.some((e) => e.kind === 'presence.updated')).toBe(true);
+
+    await adapter.stop(ctx);
   });
 });

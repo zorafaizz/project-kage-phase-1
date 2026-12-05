@@ -112,4 +112,21 @@ export class AccountManager {
       updatedAt: r.updated_at
     }));
   }
+
+  public transitionState(
+    alias: AccountAlias,
+    lifecycleState: AccountRecord['lifecycleState'],
+    maskedIdentity?: string
+  ): void {
+    const now = new Date().toISOString();
+    if (maskedIdentity) {
+      this.db.db
+        .prepare('UPDATE accounts_aliases SET lifecycle_state = ?, masked_identity = ?, updated_at = ? WHERE alias = ?')
+        .run(lifecycleState, maskedIdentity, now, alias);
+    } else {
+      this.db.db
+        .prepare('UPDATE accounts_aliases SET lifecycle_state = ?, updated_at = ? WHERE alias = ?')
+        .run(lifecycleState, now, alias);
+    }
+  }
 }

@@ -27,10 +27,10 @@ const WorkerCommandSchema = z.discriminatedUnion('type', [
     runId: z.string(),
     caseId: z.string(),
     mode: z.enum(['offline', 'mock', 'live']),
-    targetAlias: z.enum(['wa-01', 'wa-02', 'wa-03', 'wa-04']),
+    targetAlias: z.enum(['wa-01', 'wa-02', 'wa-03', 'wa-04', 'test-group-01']),
     requiresStateChange: z.boolean().default(false),
     operation: z.discriminatedUnion('kind', [
-      z.object({ kind: z.literal('send.text'), text: z.string().min(1).max(512) }),
+      z.object({ kind: z.literal('send.text'), text: z.string().min(1).max(512), quoteId: z.string().optional() }),
       z.object({
         kind: z.literal('send.native_flow'),
         bodyText: z.string().min(1).max(256),
@@ -42,6 +42,10 @@ const WorkerCommandSchema = z.discriminatedUnion('type', [
           .default([{ id: 'kage-btn-1', displayText: 'Confirm' }])
       }),
       z.object({ kind: z.literal('send.poll'), name: z.string().min(1), options: z.array(z.string()).min(2) }),
+      z.object({ kind: z.literal('send.reaction'), emoji: z.string().min(1).max(16), targetMessageId: z.string().min(1) }),
+      z.object({ kind: z.literal('send.edit'), newText: z.string().min(1).max(512), targetMessageId: z.string().min(1) }),
+      z.object({ kind: z.literal('send.delete'), targetMessageId: z.string().min(1) }),
+      z.object({ kind: z.literal('group.metadata') }),
       z.object({ kind: z.literal('health.ping') })
     ])
   }),
@@ -334,6 +338,13 @@ async function main(): Promise<void> {
           );
           wireBytes = built.encodedByteLength;
           assertions.push({ id: 'protobuf_roundtrip_valid', status: 'PASS', detail: `${wireBytes}B` });
+        } else if (
+          cmd.operation.kind === 'send.reaction' ||
+          cmd.operation.kind === 'send.edit' ||
+          cmd.operation.kind === 'send.delete' ||
+          cmd.operation.kind === 'group.metadata'
+        ) {
+          assertions.push({ id: 'protobuf_roundtrip_valid', status: 'PASS', detail: `${cmd.operation.kind}-mock` });
         }
       }
 

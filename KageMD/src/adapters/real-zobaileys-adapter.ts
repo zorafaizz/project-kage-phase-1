@@ -39,8 +39,25 @@ export interface SocketLike {
     off?(event: string, listener: (...args: any[]) => void): void;
     removeListener?(event: string, listener: (...args: any[]) => void): void;
   };
+  user?: { id?: string; lid?: string; name?: string };
   sendMessage(jid: string, content: Record<string, unknown>, options?: Record<string, unknown>): Promise<WAMessage | undefined>;
   requestPairingCode?(phoneNumber: string, customPairingCode?: string): Promise<string>;
+  groupCreate?(
+    subject: string,
+    participants: string[]
+  ): Promise<{ id: string; subject?: string; participants?: Array<{ id: string }> }>;
+  groupFetchAllParticipating?(): Promise<
+    Record<string, { id: string; subject?: string; participants?: Array<{ id: string }> }>
+  >;
+  groupMetadata?(jid: string): Promise<{
+    id: string;
+    subject?: string;
+    size?: number;
+    participants?: Array<{ id: string; admin?: string | null }>;
+  }>;
+  sendPresenceUpdate?(type: string, toJid?: string): Promise<void>;
+  readMessages?(keys: WAMessageKey[]): Promise<void>;
+  relayMessage?(jid: string, message: Record<string, unknown>, opts?: Record<string, unknown>): Promise<string>;
   end(error?: Error): void;
   logout?(): Promise<void>;
 }
@@ -54,6 +71,17 @@ export interface BaileysEngineModule {
     isLatest: boolean;
     error?: unknown;
   }>;
+  proto?: {
+    Message?: {
+      encode(m: Record<string, unknown>): { finish(): Uint8Array };
+      decode(b: Uint8Array): Record<string, unknown>;
+    };
+  };
+  generateWAMessageFromContent?: (
+    jid: string,
+    message: Record<string, unknown>,
+    options?: Record<string, unknown>
+  ) => { key?: WAMessageKey; message?: Record<string, unknown> };
   AtomicFileAuthAdapter?: typeof AtomicFileAuthAdapter;
   toBaileysAuthState?: typeof toBaileysAuthState;
   DisconnectReason?: Record<string, number>;
@@ -118,6 +146,7 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
   private readonly maxRestartRequiredAttempts: number;
   private readonly subscribers = new Set<(event: NormalizedEvent) => void>();
   private readonly qrListeners = new Set<(qr: string) => void>();
+  private readonly rawMessageListeners = new Set<(msg: WAMessage, upsertType: string) => void>();
   private readonly sentMessageTracker = new Map<string, PendingReceiptWaiter>();
 
   private activeSocket: SocketLike | null = null;
@@ -203,6 +232,79 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
     return () => {
       this.qrListeners.delete(handler);
     };
+  }
+
+  public onRawMessage(handler: (msg: WAMessage, upsertType: string) => void): () => void {
+    this.rawMessageListeners.add(handler);
+    return () => {
+      this.rawMessageListeners.delete(handler);
+    };
+  }
+
+  public getSelfIdentity(): { jid: string | null; lid: string | null } {
+    const normalizeUserJid = (raw?: string): string | null => {
+      if (!raw || typeof raw !== 'string') return null;
+      const atIdx = raw.indexOf('@');
+      if (atIdx <= 0) return null;
+      const local = raw.slice(0, atIdx).split(':')[0] ?? '';
+      const domain = raw.slice(atIdx + 1);
+      if (!local || !domain) return null;
+      return `${local}@${domain}`;
+    };
+    return {
+      jid: normalizeUserJid(this.activeSocket?.user?.id),
+      lid: normalizeUserJid(this.activeSocket?.user?.lid)
+    };
+  }
+
+  public async listParticipatingGroups(): Promise<
+    Array<{ id: string; subject: string; participantCount: number; participantJids: string[] }>
+  > {
+    if (!this.connected || !this.activeSocket || typeof this.activeSocket.groupFetchAllParticipating !== 'function') {
+      throw new KageError('Active socket does not support groupFetchAllParticipating', 'ERR_LIFECYCLE_INVALID');
+    }
+    const raw = await this.activeSocket.groupFetchAllParticipating();
+    return Object.values(raw ?? {}).map((g) => {
+      const participants = Array.isArray(g.participants) ? g.participants.map((p) => p.id).filter(Boolean) : [];
+      return {
+        id: g.id,
+        subject: g.subject ?? '(untitled group)',
+        participantCount: participants.length,
+        participantJids: participants
+      };
+    });
+  }
+
+  public async createTestGroup(
+    subject: string,
+    participantJids: string[]
+  ): Promise<{ id: string; subject: string; participantCount: number }> {
+    if (!this.connected || !this.activeSocket || typeof this.activeSocket.groupCreate !== 'function') {
+      throw new KageError('Active socket does not support groupCreate', 'ERR_LIFECYCLE_INVALID');
+    }
+    const created = await this.activeSocket.groupCreate(subject, participantJids);
+    if (!created?.id) {
+      throw new KageError('groupCreate returned empty group ID', 'ERR_VALIDATION_REJECTED');
+    }
+    return {
+      id: created.id,
+      subject: created.subject ?? subject,
+      participantCount: Array.isArray(created.participants) ? created.participants.length : participantJids.length
+    };
+  }
+
+  public async markRead(key: WAMessageKey): Promise<void> {
+    if (!this.connected || !this.activeSocket || typeof this.activeSocket.readMessages !== 'function') {
+      return;
+    }
+    await this.activeSocket.readMessages([key]);
+  }
+
+  public async sendPresence(type: 'composing' | 'paused' | 'available', toJid: string): Promise<void> {
+    if (!this.connected || !this.activeSocket || typeof this.activeSocket.sendPresenceUpdate !== 'function') {
+      return;
+    }
+    await this.activeSocket.sendPresenceUpdate(type, toJid);
   }
 
   public async flushPendingCredsWrites(): Promise<void> {
@@ -580,6 +682,13 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
     const onMessagesUpsert = (payload: { messages: WAMessage[]; type: string }) => {
       if (gen !== this.activeGeneration) return;
       for (const m of payload.messages ?? []) {
+        for (const rawCb of this.rawMessageListeners) {
+          try {
+            rawCb(m, payload.type);
+          } catch {
+            // Isolate raw message listener failure
+          }
+        }
         const remoteJid = m.key?.remoteJid;
         const msgId = m.key?.id ?? `real-${crypto.randomUUID()}`;
         const text =
@@ -607,18 +716,21 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
       }
     };
 
-    const onReceiptUpdate = (updates: Array<{ key: WAMessageKey; receipt?: { receiptTimestamp?: unknown } }>) => {
+    const onReceiptUpdate = (
+      updates: Array<{ key: WAMessageKey; receipt?: { receiptTimestamp?: unknown; readTimestamp?: unknown } }>
+    ) => {
       if (gen !== this.activeGeneration) return;
       for (const upd of updates ?? []) {
         const msgId = upd.key?.id;
         if (!msgId) continue;
+        const isRead = Boolean(upd.receipt?.readTimestamp);
         const waiter = this.sentMessageTracker.get(msgId);
         if (waiter) {
           waiter.resolve('delivered');
           this.sentMessageTracker.delete(msgId);
         }
         this.emit({
-          eventId: `rcpt:${msgId}:${Date.now()}`,
+          eventId: `rcpt:${msgId}:${isRead ? 'read' : 'deliv'}:${Date.now()}`,
           correlationId: ctx.runId,
           generationId: gen,
           kind: 'message.ack',
@@ -626,7 +738,7 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
           sessionId: this.sessionId,
           chatJidRedacted: upd.key.remoteJid ? redactJidForLog(upd.key.remoteJid) : undefined,
           messageId: msgId,
-          ackStatus: 'delivered',
+          ackStatus: isRead ? 'read' : 'delivered',
           metadata: { generation: gen }
         });
       }
@@ -639,6 +751,7 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
         if (!msgId) continue;
         const status = (upd.update as { status?: number } | undefined)?.status;
         if (typeof status === 'number' && status >= 2) {
+          const ackStatus = status >= 4 ? 'read' : status === 3 ? 'delivered' : 'server_ack';
           this.emit({
             eventId: `msgupd:${msgId}:${status}`,
             correlationId: ctx.runId,
@@ -647,11 +760,27 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
             timestampMs: Date.now(),
             sessionId: this.sessionId,
             messageId: msgId,
-            ackStatus: status >= 3 ? 'delivered' : 'server_ack',
+            ackStatus,
             metadata: { waStatus: status, generation: gen }
           });
         }
       }
+    };
+
+    const onPresenceUpdate = (presence: { id?: string; presences?: Record<string, unknown> }) => {
+      if (gen !== this.activeGeneration) return;
+      const presencesCount = presence?.presences ? Object.keys(presence.presences).length : 0;
+      this.emit({
+        eventId: `pres:${presence?.id ?? 'unknown'}:${Date.now()}`,
+        correlationId: ctx.runId,
+        generationId: gen,
+        kind: 'presence.updated',
+        timestampMs: Date.now(),
+        sessionId: this.sessionId,
+        chatJidRedacted: presence?.id ? redactJidForLog(presence.id) : undefined,
+        chatRawJid: presence?.id,
+        metadata: { presencesCount, generation: gen }
+      });
     };
 
     this.attachListener(sock, 'creds.update', onCredsUpdate);
@@ -659,6 +788,7 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
     this.attachListener(sock, 'messages.upsert', onMessagesUpsert);
     this.attachListener(sock, 'message-receipt.update', onReceiptUpdate);
     this.attachListener(sock, 'messages.update', onMessagesUpdate);
+    this.attachListener(sock, 'presence.update', onPresenceUpdate);
   }
 
   public async waitForConnected(ctx: OperationContext): Promise<void> {
@@ -845,6 +975,44 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
     normalizeIdentityJid(op.to);
     const targetRedacted = redactJidForLog(op.to);
 
+    if (op.kind === 'group.metadata') {
+      if (typeof this.activeSocket.groupMetadata !== 'function') {
+        return {
+          status: 'failed',
+          stage: 'validation',
+          featureId: op.featureId,
+          latencyMs: Date.now() - startMs,
+          reasonCode: 'ERR_UNSUPPORTED_FEATURE',
+          errorMessage: 'Active socket does not support groupMetadata',
+          evidence: { targetRedacted }
+        };
+      }
+      try {
+        const meta = await this.activeSocket.groupMetadata(op.to);
+        return {
+          status: 'accepted',
+          stage: 'server_ack',
+          featureId: op.featureId,
+          latencyMs: Date.now() - startMs,
+          evidence: {
+            targetRedacted,
+            groupSubject: String(meta?.subject ?? ''),
+            participantCount: Number(meta?.participants?.length ?? meta?.size ?? 0)
+          }
+        };
+      } catch (err) {
+        return {
+          status: 'failed',
+          stage: 'failed',
+          featureId: op.featureId,
+          latencyMs: Date.now() - startMs,
+          reasonCode: 'ERR_PROTOCOL_INVALID',
+          errorMessage: err instanceof Error ? err.message : String(err),
+          evidence: { targetRedacted }
+        };
+      }
+    }
+
     let payload: Record<string, unknown>;
     let sendOpts: Record<string, unknown> | undefined;
     let usedFallback = false;
@@ -855,6 +1023,15 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
         if (op.quoteId) {
           sendOpts = { quoted: { key: { remoteJid: op.to, id: op.quoteId } } };
         }
+      } else if (op.kind === 'send.edit') {
+        payload = {
+          text: op.newText,
+          edit: { remoteJid: op.to, id: op.targetMessageId, fromMe: true }
+        };
+      } else if (op.kind === 'send.delete') {
+        payload = {
+          delete: { remoteJid: op.to, id: op.targetMessageId, fromMe: op.fromMe }
+        };
       } else if (op.kind === 'send.reaction') {
         payload = {
           react: {
@@ -912,6 +1089,57 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
           usedFallback = built.usedFallback;
           if (built.usedFallback) {
             payload = { text: built.message.conversation ?? op.bodyText };
+          } else if (
+            typeof this.activeSocket.relayMessage === 'function' &&
+            typeof this.engine.generateWAMessageFromContent === 'function'
+          ) {
+            const waMsg = this.engine.generateWAMessageFromContent(op.to, built.message as Record<string, unknown>, {
+              userJid: this.getSelfIdentity().jid ?? op.to
+            });
+            const relayMsgId = await this.activeSocket.relayMessage(
+              op.to,
+              (waMsg.message ?? built.message) as Record<string, unknown>,
+              { messageId: waMsg.key?.id }
+            );
+            const finalMsgId = waMsg.key?.id ?? relayMsgId;
+            if (!finalMsgId) {
+              return {
+                status: 'ambiguous',
+                stage: 'ambiguous',
+                usedFallback: false,
+                featureId: op.featureId,
+                latencyMs: Date.now() - startMs,
+                reasonCode: 'ERR_AMBIGUOUS_OUTCOME',
+                evidence: { targetRedacted, encodedBytes: built.encodedByteLength, relayedInteractive: true }
+              };
+            }
+            this.emit({
+              eventId: `sent:${finalMsgId}`,
+              correlationId: ctx.runId,
+              generationId: this.activeGeneration,
+              kind: 'message.sent',
+              timestampMs: Date.now(),
+              sessionId: this.sessionId,
+              chatJidRedacted: targetRedacted,
+              messageId: finalMsgId,
+              fromMe: true,
+              ackStatus: 'server_ack',
+              metadata: { featureId: op.featureId, usedFallback: false, realSocket: true, relayedInteractive: true }
+            });
+            return {
+              status: 'accepted',
+              stage: 'server_ack',
+              usedFallback: false,
+              featureId: op.featureId,
+              messageId: finalMsgId,
+              latencyMs: Date.now() - startMs,
+              evidence: {
+                targetRedacted,
+                usedFallback: false,
+                encodedBytes: built.encodedByteLength,
+                relayedInteractive: true
+              }
+            };
           } else {
             return {
               status: 'failed',

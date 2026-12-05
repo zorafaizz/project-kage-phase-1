@@ -8,9 +8,10 @@ import { JobOrchestrator } from '../jobs/orchestrator.js';
 import { ApprovalAndTargetStore } from '../policy/approval-store.js';
 import { PolicyEngine } from '../policy/engine.js';
 import { seedFeaturesFromPhase0Registry } from '../registry/features.js';
-import { seedScenarios } from '../scenarios/catalog.js';
+import { BUILTIN_SCENARIOS, seedScenarios } from '../scenarios/catalog.js';
 import { KageLabDb } from '../storage/db.js';
 import { WebAuthManager } from './auth.js';
+import { LiveMultiAccountLabService, type LiveMultiAccountLabOptions } from './live-lab-service.js';
 import { WebPairingManager, type PairableAlias, type WebActivityEvent, type WebPairingManagerOptions } from './pairing-service.js';
 import { CONTROL_CENTER_CSS, CONTROL_CENTER_JS, renderControlCenterHtml } from './ui.js';
 
@@ -25,6 +26,10 @@ export interface KageLabWebServerOptions {
   requireOriginSecret?: boolean;
   workspaceRoot?: string;
   pairingAdapterFactory?: WebPairingManagerOptions['adapterFactory'];
+  liveAdapterFactory?: LiveMultiAccountLabOptions['adapterFactory'];
+  zpilScanner?: LiveMultiAccountLabOptions['zpilScanner'];
+  correlationWaitMs?: number;
+  compareSpacingMs?: number;
 }
 
 function sendJson(res: http.ServerResponse, statusCode: number, body: unknown, extraHeaders: Record<string, string | string[]> = {}): void {
@@ -83,6 +88,7 @@ export class KageLabWebServer {
   private readonly accounts: AccountManager;
   private readonly orchestrator: JobOrchestrator;
   private readonly pairing: WebPairingManager;
+  private readonly liveLab: LiveMultiAccountLabService;
   private readonly sseClients = new Set<http.ServerResponse>();
   private readonly activityLog: WebActivityEvent[] = [];
   private server: http.Server | null = null;
@@ -112,6 +118,20 @@ export class KageLabWebServer {
       workspaceRoot: opts.workspaceRoot,
       adapterFactory: opts.pairingAdapterFactory,
       emitEvent: (ev) => this.broadcastEvent(ev)
+    });
+    this.liveLab = new LiveMultiAccountLabService({
+      stateDir: this.stateDir,
+      db: this.db,
+      accounts: this.accounts,
+      approvals: this.approvals,
+      orchestrator: this.orchestrator,
+      workspaceRoot: opts.workspaceRoot,
+      isPairingActive: (alias) => Boolean(this.pairing.getSnapshots()[alias]?.active),
+      emitEvent: (ev) => this.broadcastEvent(ev),
+      adapterFactory: opts.liveAdapterFactory,
+      zpilScanner: opts.zpilScanner,
+      correlationWaitMs: opts.correlationWaitMs,
+      compareSpacingMs: opts.compareSpacingMs
     });
   }
 
@@ -160,6 +180,7 @@ export class KageLabWebServer {
       approvalManifest: this.approvals.getSanitizedView(),
       accounts,
       activePairings: this.pairing.getSnapshots(),
+      liveLab: this.liveLab.getLiveSnapshot(),
       recentRuns,
       builds: {
         candidate: this.orchestrator.getBuildSpec('candidate'),
@@ -332,6 +353,17 @@ export class KageLabWebServer {
       return;
     }
 
+    if (pathname === '/api/live/state' && method === 'GET') {
+      sendJson(res, 200, this.liveLab.getLiveSnapshot());
+      return;
+    }
+
+    if (pathname === '/api/live/groups' && method === 'GET') {
+      const out = await this.liveLab.listDiscoveredGroups();
+      sendJson(res, out.statusCode, out);
+      return;
+    }
+
     if (method !== 'POST') {
       sendJson(res, 404, { error: 'Not found' });
       return;
@@ -488,10 +520,196 @@ export class KageLabWebServer {
       return;
     }
 
+    if (pathname === '/api/live/approval') {
+      const parsed = z.object({ action: z.enum(['enable_4h', 'revoke']) }).safeParse(body);
+      if (!parsed.success) {
+        sendJson(res, 400, { error: 'Invalid approval action' });
+        return;
+      }
+      if (parsed.data.action === 'revoke') {
+        await this.liveLab.stopAllWorkers();
+        const revoked = this.approvals.revokeApproval();
+        this.broadcastEvent({
+          category: 'policy',
+          type: 'live.approval.revoked',
+          message: 'Revoked live_approved manifest back to disabled'
+        });
+        sendJson(res, 200, { ok: true, manifest: { mode: revoked.mode, approvalId: revoked.approvalId } });
+        return;
+      }
+
+      if (this.db.isKillSwitchActive()) {
+        sendJson(res, 403, { error: 'Kill switch active; rearm before enabling live approval' });
+        return;
+      }
+
+      const expiresAt = new Date(Date.now() + 4 * 3600 * 1000).toISOString();
+      const cand = this.orchestrator.getBuildSpec('candidate');
+      const stab = this.orchestrator.getBuildSpec('stable');
+      const ups = this.orchestrator.getBuildSpec('upstream');
+      const saved = this.approvals.saveApprovedManifest({
+        expiresAt,
+        mode: 'live_approved',
+        ownerAck: {
+          dedicatedTestAccounts: true,
+          serviceTermsReviewed: true,
+          residualRootRiskAccepted: true
+        },
+        engineBindings: {
+          'wa-01': { engineRole: 'candidate', tarballSha256: cand.digestSha256 },
+          'wa-02': { engineRole: 'stable', tarballSha256: stab.digestSha256 },
+          'wa-03': { engineRole: 'upstream', tarballSha256: ups.digestSha256 },
+          'wa-04': { engineRole: 'observer', tarballSha256: null }
+        },
+        allowedScenarioIds: BUILTIN_SCENARIOS.map((s) => s.id),
+        allowedTargetAliases: ['wa-01', 'wa-02', 'wa-03', 'wa-04', 'test-group-01'],
+        limits: {
+          maxInFlightPerAccount: 1,
+          minIntervalMs: 10_000,
+          maxSendsPerAccountPerDay: 20,
+          maxGlobalSendsPerDay: 60
+        },
+        allowStateChanges: true,
+        manualActionsAllowed: ['pair', 'observer', 'group_setup']
+      });
+      this.broadcastEvent({
+        category: 'policy',
+        type: 'live.approval.enabled',
+        message: `Enabled 4h live_approved manifest (${saved.approvalId})`
+      });
+      sendJson(res, 200, { ok: true, manifest: this.approvals.getSanitizedView() });
+      return;
+    }
+
+    if (pathname === '/api/live/workers/start') {
+      const parsed = z.object({ alias: z.enum(['wa-01', 'wa-02', 'wa-03', 'all']).default('all') }).safeParse(body);
+      if (!parsed.success) {
+        sendJson(res, 400, { error: 'Invalid worker start payload' });
+        return;
+      }
+      if (parsed.data.alias === 'all') {
+        const out = await this.liveLab.startAllWorkers();
+        const allBlocked = out.results.every((r) => r.statusCode === 403);
+        sendJson(res, allBlocked ? 403 : 200, out);
+        return;
+      }
+      const out = await this.liveLab.startWorker(parsed.data.alias);
+      sendJson(res, out.statusCode, out);
+      return;
+    }
+
+    if (pathname === '/api/live/workers/stop') {
+      const parsed = z.object({ alias: z.enum(['wa-01', 'wa-02', 'wa-03', 'all']).default('all') }).safeParse(body);
+      if (!parsed.success) {
+        sendJson(res, 400, { error: 'Invalid worker stop payload' });
+        return;
+      }
+      if (parsed.data.alias === 'all') {
+        await this.liveLab.stopAllWorkers();
+        sendJson(res, 200, { stoppedAll: true });
+        return;
+      }
+      const out = await this.liveLab.stopWorker(parsed.data.alias);
+      sendJson(res, 200, out);
+      return;
+    }
+
+    if (pathname === '/api/live/targets/observer') {
+      const parsed = z.object({ phoneDigits: z.string().min(7).max(24) }).safeParse(body);
+      if (!parsed.success) {
+        sendJson(res, 400, { error: 'Invalid observer phoneDigits' });
+        return;
+      }
+      const out = this.liveLab.saveObserverTarget(parsed.data.phoneDigits);
+      sendJson(res, out.statusCode, out);
+      return;
+    }
+
+    if (pathname === '/api/live/groups/select') {
+      const parsed = z.object({ groupJid: z.string().min(8).max(128) }).safeParse(body);
+      if (!parsed.success) {
+        sendJson(res, 400, { error: 'Invalid groupJid' });
+        return;
+      }
+      const out = this.liveLab.selectExistingGroup(parsed.data.groupJid);
+      sendJson(res, out.statusCode, out);
+      return;
+    }
+
+    if (pathname === '/api/live/groups/create') {
+      const parsed = z
+        .object({ subject: z.string().max(64).optional(), includeObserver: z.boolean().default(true) })
+        .safeParse(body);
+      if (!parsed.success) {
+        sendJson(res, 400, { error: 'Invalid create group payload' });
+        return;
+      }
+      const out = await this.liveLab.createLabGroup(parsed.data);
+      sendJson(res, out.statusCode, out);
+      return;
+    }
+
+    if (pathname === '/api/live/execute') {
+      const parsed = z
+        .object({
+          scenarioId: z.string().min(3).max(64),
+          from: z.enum(['wa-01', 'wa-02', 'wa-03']).default('wa-01'),
+          to: z.enum(['wa-01', 'wa-02', 'wa-03', 'wa-04', 'test-group-01']).default('test-group-01'),
+          targetMessageId: z.string().max(128).optional(),
+          textOverride: z.string().max(400).optional(),
+          sendPresenceFirst: z.boolean().default(false)
+        })
+        .safeParse(body);
+      if (!parsed.success) {
+        sendJson(res, 400, { error: 'Invalid live execute payload' });
+        return;
+      }
+      const out = await this.liveLab.executeLiveScenario(parsed.data);
+      sendJson(res, out.statusCode, out);
+      return;
+    }
+
+    if (pathname === '/api/live/compare') {
+      const parsed = z
+        .object({
+          scenarioId: z.string().min(3).max(64),
+          to: z.enum(['wa-01', 'wa-02', 'wa-03', 'wa-04', 'test-group-01']).default('test-group-01'),
+          textOverride: z.string().max(400).optional(),
+          sendPresenceFirst: z.boolean().default(false)
+        })
+        .safeParse(body);
+      if (!parsed.success) {
+        sendJson(res, 400, { error: 'Invalid live compare payload' });
+        return;
+      }
+      const out = await this.liveLab.compareThreeEnginesLive(parsed.data);
+      sendJson(res, out.statusCode, out);
+      return;
+    }
+
+    if (pathname === '/api/live/reviews/submit') {
+      const parsed = z
+        .object({
+          ticketId: z.string().min(3).max(64),
+          observedOutcome: z.enum(['PASS', 'FAIL', 'PARTIAL', 'INCONCLUSIVE']),
+          clientPlatform: z.string().min(1).max(64),
+          notes: z.string().max(300).optional()
+        })
+        .safeParse(body);
+      if (!parsed.success) {
+        sendJson(res, 400, { error: 'Invalid manual review payload' });
+        return;
+      }
+      const out = this.liveLab.submitManualReview(parsed.data);
+      sendJson(res, out.statusCode, out);
+      return;
+    }
+
     if (pathname === '/api/emergency-stop') {
       const reason = typeof body.reason === 'string' && body.reason.trim() ? body.reason.trim().slice(0, 120) : 'web-emergency-stop';
       const stopId = this.db.activateKillSwitch('web', reason);
       await this.pairing.cancelAll();
+      await this.liveLab.stopAllWorkers();
       this.broadcastEvent({
         category: 'policy',
         type: 'kill_switch.activated',
@@ -565,6 +783,7 @@ export class KageLabWebServer {
       this.keepaliveTimer = null;
     }
     await this.pairing.cancelAll();
+    await this.liveLab.stopAllWorkers();
     for (const client of this.sseClients) {
       try {
         client.end();

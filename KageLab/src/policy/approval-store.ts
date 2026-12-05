@@ -42,6 +42,19 @@ export const PrivateTargetMappingSchema = z.record(
   z.string().regex(/^[a-zA-Z0-9._-]+@(s\.whatsapp\.net|lid|g\.us|newsletter)$/)
 );
 
+export function maskJid(jid: string): string {
+  const atIdx = jid.indexOf('@');
+  if (atIdx <= 0) return 'redacted';
+  const local = jid.slice(0, atIdx).split(':')[0] ?? '';
+  const domain = jid.slice(atIdx + 1);
+  if (local.length <= 4) {
+    return `${local.slice(0, 1)}***@${domain}`;
+  }
+  const head = domain === 'g.us' ? local.slice(0, 4) : local.slice(0, 2);
+  const tail = domain === 'g.us' ? local.slice(-3) : local.slice(-2);
+  return `${head}***${tail}@${domain}`;
+}
+
 export function createDefaultManifest(): PersistentApprovalManifest {
   return {
     schemaVersion: 2,
@@ -143,6 +156,26 @@ export class ApprovalAndTargetStore {
   public resolveTargetJid(alias: string): string | null {
     const map = this.loadAllTargets();
     return map[alias] ?? null;
+  }
+
+  public getSanitizedTargetsSummary(): Record<
+    string,
+    { configured: boolean; kind: 'group' | 'user' | 'lid' | 'newsletter'; maskedJid: string }
+  > {
+    const map = this.loadAllTargets();
+    const out: Record<string, { configured: boolean; kind: 'group' | 'user' | 'lid' | 'newsletter'; maskedJid: string }> =
+      {};
+    for (const [alias, jid] of Object.entries(map)) {
+      const kind = jid.endsWith('@g.us')
+        ? 'group'
+        : jid.endsWith('@lid')
+          ? 'lid'
+          : jid.endsWith('@newsletter')
+            ? 'newsletter'
+            : 'user';
+      out[alias] = { configured: true, kind, maskedJid: maskJid(jid) };
+    }
+    return out;
   }
 
   /**

@@ -103,6 +103,25 @@ export const ValidatedOperationSchema = z.discriminatedUnion('kind', [
     dataBase64: z.string().min(4).max(700_000),
     caption: z.string().max(1024).optional(),
     fileName: z.string().max(128).optional()
+  }),
+  z.object({
+    kind: z.literal('send.edit'),
+    featureId: z.literal('MSG-EDIT').default('MSG-EDIT'),
+    to: SafeRecipientSchema,
+    targetMessageId: z.string().min(1).max(128),
+    newText: z.string().min(1).max(4096)
+  }),
+  z.object({
+    kind: z.literal('send.delete'),
+    featureId: z.literal('MSG-DELETE').default('MSG-DELETE'),
+    to: SafeRecipientSchema,
+    targetMessageId: z.string().min(1).max(128),
+    fromMe: z.boolean().default(true)
+  }),
+  z.object({
+    kind: z.literal('group.metadata'),
+    featureId: z.literal('GRP-METADATA-READ').default('GRP-METADATA-READ'),
+    to: SafeRecipientSchema
   })
 ]);
 export type ValidatedOperation = z.infer<typeof ValidatedOperationSchema>;
@@ -115,6 +134,7 @@ export const NormalizedEventKindSchema = z.enum([
   'message.received',
   'message.sent',
   'message.ack',
+  'presence.updated',
   'error.isolated'
 ]);
 export type NormalizedEventKind = z.infer<typeof NormalizedEventKindSchema>;

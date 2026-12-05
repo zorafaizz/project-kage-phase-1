@@ -448,11 +448,48 @@ th {
 .alert-mint { background: var(--mint); }
 .alert-sky { background: var(--sky); }
 
+.live-section {
+  margin-bottom: 18px;
+}
+.live-workers-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.live-worker-box {
+  border: var(--border);
+  background: #FAF8F0;
+  padding: 12px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.live-controls-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto auto;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.live-exec-row {
+  display: grid;
+  grid-template-columns: 120px 150px 1fr auto auto;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.proto-modal-card {
+  max-width: 760px;
+}
+
 @media (max-width: 960px) {
   .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .accounts-grid { grid-template-columns: 1fr; }
+  .live-workers-grid { grid-template-columns: 1fr; }
   .main-grid { grid-template-columns: 1fr; }
-  .runner-row { grid-template-columns: 1fr; }
+  .runner-row, .live-controls-row, .live-exec-row { grid-template-columns: 1fr; }
 }
 `;
 
@@ -467,7 +504,8 @@ export const CONTROL_CENTER_JS = `
     filter: 'ALL',
     sseConnected: false,
     eventSource: null,
-    pairingModal: null
+    pairingModal: null,
+    discoveredGroups: []
   };
 
   const $ = (id) => document.getElementById(id);
@@ -691,9 +729,183 @@ export const CONTROL_CENTER_JS = `
     }, null, 2);
   }
 
+  function setLiveBanner(msg, isErr) {
+    const box = $('live-status-banner');
+    if (!msg) {
+      box.classList.add('hidden');
+      box.textContent = '';
+      return;
+    }
+    box.className = isErr ? 'alert-box alert-coral' : 'alert-box alert-mint';
+    box.textContent = msg;
+  }
+
+  function renderLiveLab() {
+    const snap = state.snapshot;
+    if (!snap || !snap.liveLab) return;
+    const live = snap.liveLab;
+    const man = snap.approvalManifest || {};
+    const isLiveApproved = man.mode === 'live_approved';
+
+    $('btn-live-approval').textContent = isLiveApproved ? 'REVOKE LIVE APPROVAL' : 'ENABLE LIVE (4H)';
+    $('btn-live-approval').className = isLiveApproved ? 'brutal-btn btn-coral btn-sm' : 'brutal-btn btn-mint btn-sm';
+
+    const targets = live.targets || {};
+    const groupTarget = targets['test-group-01'];
+    const groupBadge = $('live-group-badge');
+    if (groupTarget && groupTarget.configured) {
+      groupBadge.className = 'badge badge-mint';
+      groupBadge.textContent = 'GROUP READY: ' + groupTarget.maskedJid;
+    } else {
+      groupBadge.className = 'badge badge-yellow';
+      groupBadge.textContent = 'GROUP NOT SELECTED';
+    }
+
+    const obsTarget = targets['wa-04'];
+    const obsBadge = $('live-obs-badge');
+    if (obsTarget && obsTarget.configured) {
+      obsBadge.className = 'badge badge-mint';
+      obsBadge.textContent = 'WA-04: ' + obsTarget.maskedJid;
+    } else {
+      obsBadge.className = 'badge';
+      obsBadge.textContent = 'WA-04 TARGET UNSET';
+    }
+
+    const workersBox = $('live-workers-grid');
+    clearNode(workersBox);
+    const usage = live.dailyUsage || {};
+    for (const w of live.workers || []) {
+      const box = el('div', { className: 'live-worker-box' });
+      const top = el('div', { className: 'account-top' });
+      top.appendChild(el('div', { className: 'account-alias' }, w.alias + ' · ' + w.engineRole));
+      top.appendChild(
+        el('span', { className: w.running ? 'badge badge-mint' : 'badge' }, w.running ? 'WORKER LIVE' : 'STOPPED')
+      );
+      box.appendChild(top);
+      const tInfo = targets[w.alias];
+      box.appendChild(
+        el(
+          'div',
+          { className: 'account-meta' },
+          'JID: ' + (tInfo ? tInfo.maskedJid : 'pending start') + ' | RX: ' + w.rxCount + ' | TX: ' + w.txCount + ' | Quota: ' + (usage[w.alias] || 0) + '/20'
+        )
+      );
+      const btnRow = el('div', { className: 'account-actions' });
+      const startOne = el('button', { className: 'brutal-btn btn-mint btn-sm', type: 'button', disabled: w.running }, 'START');
+      startOne.addEventListener('click', () => void workerAction('/api/live/workers/start', w.alias));
+      const stopOne = el('button', { className: 'brutal-btn btn-coral btn-sm', type: 'button', disabled: !w.running }, 'STOP');
+      stopOne.addEventListener('click', () => void workerAction('/api/live/workers/stop', w.alias));
+      btnRow.appendChild(startOne);
+      btnRow.appendChild(stopOne);
+      box.appendChild(btnRow);
+      workersBox.appendChild(box);
+    }
+
+    const sel = $('live-group-select');
+    const prevVal = sel.value;
+    clearNode(sel);
+    if (state.discoveredGroups.length === 0) {
+      sel.appendChild(el('option', { value: '' }, '-- Click SCAN GROUPS to list WhatsApp groups --'));
+    } else {
+      for (const g of state.discoveredGroups) {
+        const opt = el(
+          'option',
+          { value: g.groupJid },
+          g.subject + ' (' + g.participantCount + ' members, ' + g.labMemberOverlapCount + ' lab overlap)' + (g.isSelected ? ' [SELECTED]' : '')
+        );
+        sel.appendChild(opt);
+      }
+      if (prevVal) sel.value = prevVal;
+    }
+
+    renderProtoTable(live.correlations || []);
+    renderManualReviews(live.manualReviews || []);
+  }
+
+  function renderProtoTable(correlations) {
+    const tbody = $('proto-tbody');
+    clearNode(tbody);
+    if (!correlations || correlations.length === 0) {
+      const tr = el('tr');
+      tr.appendChild(el('td', { colspan: '7' }, 'No live cross-engine detections yet. Start workers and execute a live scenario.'));
+      tbody.appendChild(tr);
+      return;
+    }
+    for (const c of correlations) {
+      const tr = el('tr');
+      tr.appendChild(el('td', null, c.messageId ? c.messageId.slice(0, 14) : '-'));
+      tr.appendChild(el('td', null, c.senderAlias + ' -> ' + c.targetAlias + ' (' + c.scenarioId + ')'));
+      const firstObs = c.observations && c.observations[0] ? c.observations[0].inspection : null;
+      tr.appendChild(el('td', null, firstObs ? firstObs.primaryType : 'pending'));
+      const tagStr = c.diff && c.diff.discoveredWireTags ? c.diff.discoveredWireTags.join(',') : '-';
+      tr.appendChild(el('td', null, (firstObs ? firstObs.encodedBytes + 'B' : '-') + ' / tags:[' + (tagStr || '-') + ']'));
+      const obsList = (c.observations || []).map((o) => o.alias + '(' + o.inspection.encodedBytes + 'B)').join(', ');
+      tr.appendChild(el('td', null, obsList || 'awaiting rx'));
+      const ackStr = (c.acks || []).slice(-3).map((a) => a.alias + ':' + a.status).join(', ');
+      tr.appendChild(el('td', null, ackStr || '-'));
+
+      const tdAct = el('td');
+      const pClass = c.diff && c.diff.parity === 'MATCH' ? 'badge badge-mint' : c.diff && c.diff.parity === 'DIFF' ? 'badge badge-coral' : 'badge badge-yellow';
+      tdAct.appendChild(el('span', { className: pClass }, (c.diff && c.diff.parity) || 'SINGLE'));
+      tdAct.appendChild(document.createTextNode(' '));
+      const inspectBtn = el('button', { className: 'brutal-btn btn-sky btn-sm', type: 'button' }, 'INSPECT PROTO');
+      inspectBtn.addEventListener('click', () => {
+        $('evidence-modal').classList.remove('hidden');
+        $('evidence-json').textContent = JSON.stringify(c, null, 2);
+      });
+      tdAct.appendChild(inspectBtn);
+      tr.appendChild(tdAct);
+      tbody.appendChild(tr);
+    }
+  }
+
+  function renderManualReviews(reviews) {
+    const box = $('manual-reviews-list');
+    clearNode(box);
+    if (!reviews || reviews.length === 0) {
+      box.appendChild(el('div', { className: 'account-meta' }, 'No pending wa-04 visual reviews yet. Run MSG-POLL-001 or RICH-NF-001 live to generate a review ticket.'));
+      return;
+    }
+    for (const r of reviews.slice(0, 6)) {
+      const card = el('div', { className: 'feed-item' });
+      const top = el('div', { className: 'feed-item-top' });
+      top.appendChild(el('span', null, r.case_id + ' · ' + r.ticket_id));
+      top.appendChild(el('span', { className: r.status === 'PENDING_OWNER_OBSERVATION' ? 'badge badge-yellow' : 'badge badge-mint' }, r.status));
+      card.appendChild(top);
+      if (r.status === 'PENDING_OWNER_OBSERVATION') {
+        const row = el('div', { className: 'account-actions' });
+        const platSel = el('select', { className: 'brutal-select', style: 'width:auto;padding:5px;' });
+        for (const p of ['Android Official WA', 'iOS Official WA', 'WA Web']) {
+          platSel.appendChild(el('option', { value: p }, p));
+        }
+        row.appendChild(platSel);
+        for (const outcome of ['PASS', 'PARTIAL', 'FAIL']) {
+          const btnClass = outcome === 'PASS' ? 'btn-mint' : outcome === 'FAIL' ? 'btn-coral' : 'btn-yellow';
+          const btn = el('button', { className: 'brutal-btn btn-sm ' + btnClass, type: 'button' }, outcome);
+          btn.addEventListener('click', async () => {
+            const notes = window.prompt('Visual observation note on wa-04 (' + outcome + '):', '') || '';
+            await api('/api/live/reviews/submit', 'POST', {
+              ticketId: r.ticket_id,
+              observedOutcome: outcome,
+              clientPlatform: platSel.value,
+              notes
+            });
+            await refreshState();
+          });
+          row.appendChild(btn);
+        }
+        card.appendChild(row);
+      } else {
+        card.appendChild(el('div', { className: 'account-meta' }, 'Outcome: ' + r.observed_outcome + ' on ' + (r.client_platform || '-') + (r.notes ? ' — ' + r.notes : '')));
+      }
+      box.appendChild(card);
+    }
+  }
+
   function renderAll() {
     renderKpis();
     renderAccounts();
+    renderLiveLab();
     renderFeed();
     renderRuns();
     renderPolicyBox();
@@ -819,7 +1031,7 @@ export const CONTROL_CENTER_JS = `
             snap.active = false;
             void refreshState();
           }
-        } else if (ev.category === 'runs' || ev.category === 'policy' || ev.type === 'pairing.connected') {
+        } else if (ev.category === 'runs' || ev.category === 'policy' || ev.category === 'proto' || ev.type === 'pairing.connected' || ev.type.startsWith('live.')) {
           void refreshState();
         }
 
@@ -905,6 +1117,20 @@ export const CONTROL_CENTER_JS = `
     $('evidence-json').textContent = JSON.stringify(res.data, null, 2);
   }
 
+  async function workerAction(endpoint, alias) {
+    setLiveBanner('Processing ' + endpoint + ' (' + alias + ')...', false);
+    const res = await api(endpoint, 'POST', { alias });
+    if (!res.ok) {
+      setLiveBanner(res.data.error || ('Worker error ' + res.status), true);
+    } else if (res.data.results) {
+      const errs = res.data.results.filter((r) => !r.ok).map((r) => r.alias + ': ' + r.error);
+      setLiveBanner(errs.length ? ('Worker partial issues: ' + errs.join('; ')) : 'All 3 live workers connected & listening!', errs.length > 0);
+    } else {
+      setLiveBanner('Worker ' + alias + ' updated.', false);
+    }
+    await refreshState();
+  }
+
   function showDashboard() {
     $('auth-view').classList.add('hidden');
     $('app-view').classList.remove('hidden');
@@ -964,6 +1190,83 @@ export const CONTROL_CENTER_JS = `
     $('btn-compare-mock').addEventListener('click', async () => {
       const scenarioId = $('scenario-select').value;
       await api('/api/tests/compare', 'POST', { scenarioId, mode: 'mock' });
+      await refreshState();
+    });
+
+    $('btn-live-approval').addEventListener('click', async () => {
+      const man = state.snapshot && state.snapshot.approvalManifest;
+      const action = man && man.mode === 'live_approved' ? 'revoke' : 'enable_4h';
+      const res = await api('/api/live/approval', 'POST', { action });
+      setLiveBanner(res.ok ? ('Live approval updated (' + action + ')') : (res.data.error || 'Error'), !res.ok);
+      await refreshState();
+    });
+
+    $('btn-start-all-workers').addEventListener('click', () => void workerAction('/api/live/workers/start', 'all'));
+    $('btn-stop-all-workers').addEventListener('click', () => void workerAction('/api/live/workers/stop', 'all'));
+
+    $('btn-scan-groups').addEventListener('click', async () => {
+      const res = await api('/api/live/groups', 'GET');
+      if (!res.ok) {
+        setLiveBanner(res.data.error || 'Scan groups failed', true);
+        return;
+      }
+      state.discoveredGroups = res.data.groups || [];
+      setLiveBanner('Discovered ' + state.discoveredGroups.length + ' WhatsApp groups.', false);
+      renderLiveLab();
+    });
+
+    $('btn-select-group').addEventListener('click', async () => {
+      const groupJid = $('live-group-select').value;
+      if (!groupJid) {
+        setLiveBanner('Select a WhatsApp group first after scanning.', true);
+        return;
+      }
+      const res = await api('/api/live/groups/select', 'POST', { groupJid });
+      setLiveBanner(res.ok ? ('Selected group ' + res.data.maskedJid) : (res.data.error || 'Error'), !res.ok);
+      await refreshState();
+    });
+
+    $('btn-save-obs-phone').addEventListener('click', async () => {
+      const phoneDigits = $('live-obs-phone').value.trim();
+      const res = await api('/api/live/targets/observer', 'POST', { phoneDigits });
+      setLiveBanner(res.ok ? ('Saved wa-04 target ' + res.data.maskedJid) : (res.data.error || 'Error'), !res.ok);
+      if (res.ok) $('live-obs-phone').value = '';
+      await refreshState();
+    });
+
+    $('btn-create-lab-group').addEventListener('click', async () => {
+      const subject = $('live-new-group-subject').value.trim() || 'KAGE Lab Protobuf Test';
+      const res = await api('/api/live/groups/create', 'POST', { subject, includeObserver: true });
+      setLiveBanner(res.ok ? ('Created closed lab group ' + res.data.maskedJid + ' (' + res.data.participantCount + ' members)') : (res.data.error || 'Create group failed'), !res.ok);
+      await refreshState();
+    });
+
+    $('btn-live-send').addEventListener('click', async () => {
+      const payload = {
+        scenarioId: $('live-scenario-select').value,
+        from: $('live-from-select').value,
+        to: $('live-to-select').value,
+        sendPresenceFirst: $('live-presence-chk').checked
+      };
+      setLiveBanner('Executing live ' + payload.scenarioId + ' from ' + payload.from + ' -> ' + payload.to + '...', false);
+      const res = await api('/api/live/execute', 'POST', payload);
+      if (!res.ok) {
+        setLiveBanner(res.data.error || ('Execute failed ' + res.status), true);
+      } else {
+        setLiveBanner('Live run ' + res.data.run.runId + ': ' + res.data.run.status, false);
+      }
+      await refreshState();
+    });
+
+    $('btn-live-compare').addEventListener('click', async () => {
+      const payload = {
+        scenarioId: $('live-scenario-select').value,
+        to: $('live-to-select').value,
+        sendPresenceFirst: $('live-presence-chk').checked
+      };
+      setLiveBanner('Comparing 3 connected engines live for ' + payload.scenarioId + '...', false);
+      const res = await api('/api/live/compare', 'POST', payload);
+      setLiveBanner(res.ok ? ('Completed 3-engine live comparison (' + (res.data.results || []).length + ' runs)') : (res.data.error || 'Compare failed'), !res.ok);
       await refreshState();
     });
 
@@ -1097,12 +1400,106 @@ export function renderControlCenterHtml(): string {
       <div id="accounts-grid" class="accounts-grid"></div>
     </section>
 
+    <section class="brutal-card live-section">
+      <div class="section-head">
+        <h2 class="section-title">Live Multi-Account Lab &amp; Shared Group (test-group-01)</h2>
+        <div class="filter-row">
+          <span id="live-group-badge" class="badge badge-yellow">GROUP NOT SELECTED</span>
+          <span id="live-obs-badge" class="badge">WA-04 TARGET UNSET</span>
+          <button id="btn-live-approval" class="brutal-btn btn-mint btn-sm" type="button">ENABLE LIVE (4H)</button>
+          <button id="btn-start-all-workers" class="brutal-btn btn-yellow btn-sm" type="button">START ALL 3 WORKERS</button>
+          <button id="btn-stop-all-workers" class="brutal-btn btn-coral btn-sm" type="button">STOP ALL</button>
+        </div>
+      </div>
+      <div id="live-status-banner" class="alert-box hidden"></div>
+      <div id="live-workers-grid" class="live-workers-grid"></div>
+
+      <div class="live-controls-row">
+        <select id="live-group-select" class="brutal-select">
+          <option value="">-- Click SCAN GROUPS to list WhatsApp groups --</option>
+        </select>
+        <input id="live-new-group-subject" class="brutal-input" type="text" maxlength="64" value="KAGE Lab Protobuf Test" placeholder="New closed lab group title">
+        <button id="btn-scan-groups" class="brutal-btn btn-sky btn-sm" type="button">SCAN GROUPS</button>
+        <button id="btn-select-group" class="brutal-btn btn-mint btn-sm" type="button">SELECT GROUP</button>
+      </div>
+
+      <div class="live-controls-row">
+        <input id="live-obs-phone" class="brutal-input" type="tel" inputmode="numeric" placeholder="Optional wa-04 E.164 digits (e.g. 62812...)">
+        <div class="account-meta">Closed lab group adds only connected lab accounts + wa-04 observer (no external numbers).</div>
+        <button id="btn-save-obs-phone" class="brutal-btn btn-sky btn-sm" type="button">SAVE WA-04</button>
+        <button id="btn-create-lab-group" class="brutal-btn btn-yellow btn-sm" type="button">CREATE LAB GROUP</button>
+      </div>
+
+      <div class="section-head" style="margin-top: 12px;">
+        <h3 class="section-title">Live Cross-Account Scenario Runner</h3>
+        <label class="badge"><input id="live-presence-chk" type="checkbox"> <span>Send typing presence</span></label>
+      </div>
+      <div class="live-exec-row">
+        <select id="live-from-select" class="brutal-select">
+          <option value="wa-01">wa-01 (candidate)</option>
+          <option value="wa-02">wa-02 (stable)</option>
+          <option value="wa-03">wa-03 (upstream)</option>
+        </select>
+        <select id="live-to-select" class="brutal-select">
+          <option value="test-group-01">test-group-01 (Shared Group)</option>
+          <option value="wa-02">wa-02</option>
+          <option value="wa-01">wa-01</option>
+          <option value="wa-03">wa-03</option>
+          <option value="wa-04">wa-04 (Observer)</option>
+        </select>
+        <select id="live-scenario-select" class="brutal-select">
+          <option value="MSG-TEXT-001">MSG-TEXT-001 — Basic Text Payload</option>
+          <option value="MSG-QUOTE-001">MSG-QUOTE-001 — Quote / Reply Latest</option>
+          <option value="MSG-REACT-001">MSG-REACT-001 — Reaction (🧪)</option>
+          <option value="MSG-EDIT-001">MSG-EDIT-001 — Edit Own Latest Message</option>
+          <option value="MSG-DELETE-001">MSG-DELETE-001 — Delete Own Latest Message</option>
+          <option value="MSG-POLL-001">MSG-POLL-001 — Poll Creation (+ Review wa-04)</option>
+          <option value="RICH-NF-001">RICH-NF-001 — Native Flow Buttons (+ Review wa-04)</option>
+          <option value="GRP-META-001">GRP-META-001 — Group Metadata Query</option>
+          <option value="LIFE-HEALTH-001">LIFE-HEALTH-001 — Socket Health Ping</option>
+        </select>
+        <button id="btn-live-send" class="brutal-btn btn-yellow" type="button">SEND LIVE &amp; CORRELATE</button>
+        <button id="btn-live-compare" class="brutal-btn btn-lilac" type="button">COMPARE 3 ENGINES LIVE</button>
+      </div>
+    </section>
+
+    <section class="brutal-card live-section">
+      <div class="section-head">
+        <h2 class="section-title">Live Protobuf &amp; Wire Inspector (ZPIL)</h2>
+        <span class="badge badge-lilac">STRUCTURAL ONLY · NO RAW TEXT STORED</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Message ID</th>
+              <th>Route / Scenario</th>
+              <th>Primary Proto</th>
+              <th>Wire Bytes / Tags</th>
+              <th>Engine Detections</th>
+              <th>Receipts</th>
+              <th>Parity / Inspect</th>
+            </tr>
+          </thead>
+          <tbody id="proto-tbody"></tbody>
+        </table>
+      </div>
+      <div style="margin-top: 14px;">
+        <div class="section-head">
+          <h3 class="section-title">Observer Visual Review Queue (wa-04)</h3>
+          <span class="badge badge-sky">HUMAN VERIFICATION</span>
+        </div>
+        <div id="manual-reviews-list" class="feed-list" style="height:auto;max-height:220px;"></div>
+      </div>
+    </section>
+
     <section class="main-grid">
       <div class="brutal-card">
         <div class="section-head">
           <h2 class="section-title">Realtime Activity Stream</h2>
           <div class="filter-row">
             <button class="brutal-btn btn-sm btn-yellow" type="button" data-filter="ALL">ALL</button>
+            <button class="brutal-btn btn-sm" type="button" data-filter="PROTO">PROTO</button>
             <button class="brutal-btn btn-sm" type="button" data-filter="PAIRING">PAIRING</button>
             <button class="brutal-btn btn-sm" type="button" data-filter="LIFECYCLE">LIFECYCLE</button>
             <button class="brutal-btn btn-sm" type="button" data-filter="RUNS">RUNS</button>
@@ -1188,9 +1585,9 @@ export function renderControlCenterHtml(): string {
   </div>
 
   <div id="evidence-modal" class="modal-backdrop hidden">
-    <div class="modal-card">
+    <div class="modal-card proto-modal-card">
       <div class="section-head">
-        <h3 class="section-title">Sanitized Run Evidence</h3>
+        <h3 class="section-title">Sanitized Evidence / Protobuf Wire Tree</h3>
         <button id="evidence-close-btn" class="brutal-btn btn-sm" type="button">CLOSE</button>
       </div>
       <pre id="evidence-json" class="json-box">{}</pre>

@@ -1,53 +1,26 @@
 # Next Actions — Project KAGE Phase 1.5
 
-**Current Phase Status:** `OFFLINE_READY / BLOCKED_LIVE` (Phase 2 Gate: `NOT_MET`)  
+**Current Phase Status:** `STAGE_D_PAIRED / READY_FOR_OWNER_LIVE_GROUP_LAB` (Phase 2 Gate: `NOT_MET`)  
 **Workspace Root:** `/home/ubuntu/projects/project-kage-phase-1`  
-**Owner Gate Required Before Any Network Connection:** **Stage D — Owner Authorization & Four-Account Provisioning**
+**Web Control Center:** `https://kgwa.itsfaiz.my.id` (loopback origin `127.0.0.1:3847` behind Cloudflare Worker + `kagelab-origin`)
 
-## 1. Completed Offline Backlog (Stages A, B, C, F-offline, G-offline)
-- Revalidated all 3 immutable tarballs (`zobaileys-stable-0.0.0-dev.0.tgz`, `zobaileys-candidate-0.0.0-dev.2.tgz`, `upstream-u01-bb0a87e032.tgz`) via `sha256sum`.
-- Repaired `BUG-OFFLINE-001` & `BUG-OFFLINE-002` in `KageMD/src/adapters/real-zobaileys-adapter.ts` (early connect error preservation across `startForPairing` -> `waitForConnected`, Zod defaults propagation via `op`, `quoteId` option forwarding).
-- Repaired `BUG-OFFLINE-003`..`BUG-OFFLINE-006` in `KageLab` (out-of-repo atomic staging `ensureImmutableEngineStaged`, `persistent-worker.ts` `send.native_flow` schema & manifest binding revalidation & `ambiguous` -> `INCONCLUSIVE` mapping, UDS `scenario.run` SQLite persistence, CLI `workers start/stop`, `test --from/--to`, `evidence latest/purge`, `report --format md`, and MCP sanitization/kill-switch propagation).
-- Rebuilt & re-verified all 5 packages offline (`ZoBaileys` frozen untouched, `worktrees/zobaileys-phase1`, `KageMD`, `KageLab`, `ZPIL`), regenerated ZPIL reports and `PERFORMANCE_PROFILE.{json,md}`, and generated `FEATURE_COMPATIBILITY_MATRIX.json`.
+## 1. Completed Milestones
+- Offline hardening & ZPIL baseline: `ZoBaileys` frozen (`38/38` Jest, `447/447`), `worktrees/zobaileys-phase1` (`40/40` Jest, `453/453`), `ZPIL` (`2/2` Vitest, `6/6`), `KageMD` (`5/5` Vitest, `16/16`), `KageLab` (`6/6` Vitest, `17/17`).
+- Resolved `BUG-LIVE-001` (`515` restart creds durability) & `BUG-LIVE-002` (`resolveLatestWaVersion` fixing WA Web `status=405` rejection).
+- Paired `wa-01` (candidate `0.0.0-dev.2`), `wa-02` (stable `0.0.0-dev.0`), and `wa-03` (upstream `7.0.0-rc14-u01`); `wa-04` registered as `PENDING_OWNER`.
+- Implemented & verified Live Multi-Account Lab (`KageLab/src/web/live-lab-service.ts`), sanitized ZPIL Protobuf & Wire Inspector (`KageLab/src/evidence/protobuf-inspector.ts`), 9 curated scenarios (`KageLab/src/scenarios/catalog.ts`), and Neobrutalism UI controls (`KageLab/src/web/ui.ts`, `KageLab/src/web/server.ts`).
+- Enabled bounded 4h `live_approved` manifest (`apr-83bc4c9e-09b`, cooldown ≥10s per account, 20 sends/account/day, 60 global/day) with zero autonomous sends executed.
 
-## 2. Ordered Next Actions (Requires Owner Participation at Stage D)
+## 2. Ordered Next Actions (Owner-Driven on `https://kgwa.itsfaiz.my.id`)
+1. **Start all 3 live workers simultaneously:** Click **`START ALL 3 WORKERS`** so `wa-01`, `wa-02`, and `wa-03` connect in parallel, auto-register masked self-JIDs in private `targets.json`, and begin cross-account detection + ZPIL protobuf inspection.
+2. **Prepare closed shared test group (`test-group-01`):**
+   - Option A (existing group made from phone): Click **`SCAN GROUPS`** -> select group -> **`SELECT GROUP`**.
+   - Option B (create closed lab group automatically): Optionally enter `wa-04` observer E.164 digits (`SAVE WA-04`), then click **`CREATE LAB GROUP`** (adds only `wa-01..wa-04`, never external contacts).
+3. **Run live cross-engine protobuf experiments (Stage E0 -> E4):**
+   - `MSG-TEXT-001` -> wait ≥10s per account -> `MSG-QUOTE-001`, `MSG-REACT-001`, `MSG-EDIT-001`, `MSG-DELETE-001`, `GRP-META-001`, `MSG-POLL-001`, `RICH-NF-001`, or click **`COMPARE 3 ENGINES LIVE`**.
+   - Inspect discovered wire tags, byte sizes, unknown wire fields, and engine diffs via **`INSPECT PROTO`**, and submit `wa-04` visual verification (`PASS` / `PARTIAL` / `FAIL`) in the **Observer Visual Review Queue**.
+4. **Halt / Revoke anytime:** Click **`STOP ALL`** or **`EMERGENCY STOP`** (persists kill switch across restarts and disconnects all live workers cleanly without logging out sessions).
 
-### Priority 1 — Owner Stage D Preflight & Provisioning (Local Private TTY Only)
-1. **Owner reviews residual root trust (`ADR-107`) & WhatsApp Terms:**
-   - Sandbox runs as `uid=0 (root)`; file permissions (`0700`/`0600`) and UDS ACLs prevent accidental contamination only and **cannot isolate secrets from root**.
-   - Confirm four dedicated, expendable test accounts (`wa-01..wa-04`) contain **zero** personal or production chats/sessions.
-2. **Owner initializes private state root (`/var/lib/kagelab`) outside Git and signs provisioning approval:**
-   ```bash
-   cd /home/ubuntu/projects/project-kage-phase-1/KageLab
-   npm run kagelab -- --state-dir /var/lib/kagelab doctor --all --json
-   npm run kagelab -- --state-dir /var/lib/kagelab accounts setup --mode hybrid
-   npm run kagelab -- --state-dir /var/lib/kagelab approval approve \
-     --mode provisioning \
-     --ttl-hours 4 \
-     --accept-root-risk \
-     --confirm-terms \
-     --confirm-dedicated-accounts
-   ```
-3. **Owner sequentially links accounts in private interactive TTY (NEVER paste numbers, codes, QR, or `creds.json` into AGY):**
-   ```bash
-   npm run kagelab -- --state-dir /var/lib/kagelab accounts pair wa-01 --method code
-   npm run kagelab -- --state-dir /var/lib/kagelab accounts pair wa-02 --method qr
-   npm run kagelab -- --state-dir /var/lib/kagelab accounts pair wa-03 --method code
-   npm run kagelab -- --state-dir /var/lib/kagelab accounts observer wa-04 --device "official-client-owner"
-   npm run kagelab -- --state-dir /var/lib/kagelab accounts status --json
-   ```
-   *(If `wa-01` already saved `registered: true` `creds.json` prior to a `515` restart, resume via `accounts resume wa-01` instead of deleting creds.)*
-
-### Priority 2 — Stage E Progressive Live Verification (`E0` -> `E5`)
-1. Owner maps allowlisted target JIDs locally (`accounts target wa-02 "<WA02_E164>@s.whatsapp.net"`) and issues scoped `live_approved` manifest (`--mode live_approved --ttl-hours 2 --scenarios MSG-TEXT-001 --targets wa-01,wa-02,wa-03,wa-04`).
-2. Start persistent UDS controller (`controller start`) and start approved workers (`workers start wa-01 --engine candidate --mode live`, etc.).
-3. Execute bounded waves strictly sequentially after each gate passes:
-   - **E0 Connection:** `LIFE-HEALTH-001` & orderly stop/resume without duplicate locks.
-   - **E1 Text:** `MSG-TEXT-001` (`candidate -> stable`, `stable -> candidate`, `reference -> candidate`, `candidate -> observer`).
-   - **E2 Media / E3 Interactive / E4 Group / E5 Sync:** Only after explicit scenario manifest approval and owner `wa-04` manual review (`manual-review submit`).
-
-### Priority 3 — Stage H Finalization & Optional Items
-- Re-evaluate `G4`, `G5`, `G6 (Live)`, and `G7` after Stage E completes.
-- **Neobrutalism Web Control Center (`kgwa.itsfaiz.my.id` — `ADR-110`):** Implemented and verified offline (`KageLab/src/web/*`, `KageLab/cloudflare-worker/*`). To publish to `kgwa.itsfaiz.my.id`, owner runs `kagelab web init-auth --generate-origin-secret`, starts `kagelab web start --host 127.0.0.1 --port 3847 --require-origin-secret` behind an HTTPS origin tunnel (e.g. `cloudflared`), runs `wrangler login` + `wrangler secret put ORIGIN_URL` + `wrangler secret put ORIGIN_SHARED_SECRET`, and runs `wrangler deploy`.
-- **Optional (Owner-approved only):** Add `"kagelab"` entry to `/root/.gemini/config/mcp_config.json` per [`AGY_MCP_INTEGRATION_REPORT.md`](reports/AGY_MCP_INTEGRATION_REPORT.md).
-- **Deferred Backlog (Phase 2, do NOT start before G0–G7 pass):** `TRN-OFFLINE-CATCHUP-LOOP`, `MSG-BROADCAST-RELAY`.
+## 3. Deferred / Phase 2 Backlog (Do NOT Start Before G0–G7 Pass)
+- `TRN-OFFLINE-CATCHUP-LOOP`, `MSG-BROADCAST-RELAY`.
+- Optional: register `"kagelab"` MCP server in `/root/.gemini/config/mcp_config.json` after Stage E completes.
