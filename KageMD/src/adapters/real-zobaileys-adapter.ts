@@ -63,6 +63,7 @@ export interface SocketLike {
   sendPresenceUpdate?(type: string, toJid?: string): Promise<void>;
   readMessages?(keys: WAMessageKey[]): Promise<void>;
   relayMessage?(jid: string, message: Record<string, unknown>, opts?: Record<string, unknown>): Promise<string>;
+  waUploadToServer?: (...args: any[]) => Promise<Record<string, unknown>>;
   end(error?: Error): void;
   logout?(): Promise<void>;
 }
@@ -133,6 +134,22 @@ export interface BaileysEngineModule {
     additionalNodes?: unknown[];
     encodedByteLength: number;
   };
+  prepareWAMessageMedia?: (
+    media: Record<string, unknown>,
+    options: { upload: (...args: any[]) => Promise<Record<string, unknown>> }
+  ) => Promise<Record<string, unknown>>;
+  buildStickerPayload?: (buf: Buffer, opts?: { isAnimated?: boolean }) => Record<string, unknown>;
+  buildViewOnceMediaPayload?: (input: Record<string, unknown>) => Record<string, unknown>;
+  sendMediaAlbum?: (
+    sock: SocketLike,
+    jid: string,
+    items: ReadonlyArray<Record<string, unknown>>
+  ) => Promise<{
+    parentKey: WAMessageKey;
+    childMessageIds: string[];
+    expectedImageCount: number;
+    expectedVideoCount: number;
+  }>;
   buildVoiceNotePayload?: (
     audioBuffer: Uint8Array,
     options?: { mimetype?: string; seconds?: number; bars?: number }
@@ -961,12 +978,19 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
     displayText: string;
     url?: string;
     copyCode?: string;
+    phoneNumber?: string;
   }) {
     if (b.type === 'url') {
       return { type: 'url' as const, displayText: b.displayText, url: b.url ?? 'https://kgwa.itsfaiz.my.id' };
     }
     if (b.type === 'copy') {
       return { type: 'copy' as const, displayText: b.displayText, copyCode: b.copyCode ?? b.id };
+    }
+    if (b.type === 'call') {
+      return { type: 'call' as const, displayText: b.displayText, phoneNumber: b.phoneNumber ?? '+00000000000' };
+    }
+    if (b.type === 'location') {
+      return { type: 'location' as const, displayText: b.displayText };
     }
     return { type: 'reply' as const, id: b.id, displayText: b.displayText };
   }
@@ -1152,11 +1176,30 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
       const fn = this.engine.buildCarouselMessage;
       const denyOrFallback = optInCheck(op.featureId, op.fallbackAllowed, op.bodyText, typeof fn === 'function');
       if (denyOrFallback) return denyOrFallback;
-      const built = fn!(
+      let uploadedCardImage: Record<string, unknown> | undefined;
+      if (
+        op.cardImageBase64 &&
+        typeof this.engine.prepareWAMessageMedia === 'function' &&
+        typeof this.activeSocket?.waUploadToServer === 'function'
+      ) {
+        try {
+          const prepared = await this.engine.prepareWAMessageMedia(
+            { image: Buffer.from(op.cardImageBase64, 'base64') },
+            { upload: this.activeSocket.waUploadToServer }
+          );
+          if (prepared?.imageMessage && typeof prepared.imageMessage === 'object') {
+            uploadedCardImage = prepared.imageMessage as Record<string, unknown>;
+          }
+        } catch {
+          // Proceed without media attachment if pre-upload fails
+        }
+      }
+      const built = (fn as (input: Record<string, unknown>, policy?: Record<string, unknown>) => any)(
         {
           body: op.bodyText,
           cards: op.cards.map((c) => ({
             ...(c.headerTitle ? { headerTitle: c.headerTitle } : {}),
+            ...(uploadedCardImage ? { imageMessage: uploadedCardImage, hasMediaAttachment: true } : {}),
             body: c.body,
             ...(c.footer ? { footer: c.footer } : {}),
             buttons: c.buttons.map((b) => this.toNativeFlowButtonSpec(b))
@@ -1238,7 +1281,12 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
       if (denyOrFallback) return denyOrFallback;
       const built = fn!(
         {
-          messageKey: { remoteJid: op.to, id: op.targetMessageId, fromMe: true },
+          messageKey: {
+            remoteJid: op.to,
+            id: op.targetMessageId,
+            fromMe: op.targetFromMe,
+            ...(op.targetParticipant ? { participant: op.targetParticipant } : {})
+          },
           keep: op.keep
         },
         { registry: this.registry, fallback: 'none' }
@@ -1492,6 +1540,87 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
         } else {
           payload = { audio: buf, mimetype: 'audio/ogg; codecs=opus', ptt: true, seconds: op.seconds };
         }
+      } else if (op.kind === 'send.sticker') {
+        const buf = Buffer.from(op.dataBase64, 'base64');
+        if (typeof this.engine.buildStickerPayload === 'function') {
+          payload = this.engine.buildStickerPayload(buf, { isAnimated: op.isAnimated });
+        } else {
+          payload = { sticker: buf, mimetype: 'image/webp', isAnimated: op.isAnimated };
+        }
+      } else if (op.kind === 'send.view_once') {
+        const buf = Buffer.from(op.dataBase64, 'base64');
+        if (typeof this.engine.buildViewOnceMediaPayload === 'function') {
+          payload = this.engine.buildViewOnceMediaPayload({
+            kind: op.mediaKind,
+            buffer: buf,
+            mimetype: op.mimeType,
+            ...(op.caption ? { caption: op.caption } : {})
+          });
+        } else {
+          payload = {
+            [op.mediaKind]: buf,
+            mimetype: op.mimeType,
+            ...(op.caption ? { caption: op.caption } : {}),
+            viewOnce: true
+          };
+        }
+      } else if (op.kind === 'send.album') {
+        const items = op.items.map((it) => ({
+          kind: it.mediaKind,
+          buffer: Buffer.from(it.dataBase64, 'base64'),
+          mimetype: it.mimeType,
+          ...(it.caption ? { caption: it.caption } : {})
+        }));
+        if (typeof this.engine.sendMediaAlbum === 'function') {
+          const albRes = await this.engine.sendMediaAlbum(this.activeSocket, op.to, items);
+          const msgId = albRes.parentKey.id ?? undefined;
+          return {
+            status: msgId ? 'accepted' : 'ambiguous',
+            stage: msgId ? 'server_ack' : 'ambiguous',
+            usedFallback: false,
+            featureId: op.featureId,
+            ...(msgId ? { messageId: msgId } : {}),
+            latencyMs: Date.now() - startMs,
+            evidence: {
+              targetRedacted,
+              expectedImageCount: albRes.expectedImageCount,
+              childCount: albRes.childMessageIds.length
+            }
+          };
+        }
+        const expectedImageCount = items.filter((i) => i.kind === 'image').length;
+        const expectedVideoCount = items.filter((i) => i.kind === 'video').length;
+        const parentRes = await this.activeSocket.sendMessage(op.to, {
+          album: { expectedImageCount, expectedVideoCount }
+        });
+        const parentId = parentRes?.key?.id;
+        if (!parentId) {
+          return {
+            status: 'ambiguous',
+            stage: 'ambiguous',
+            featureId: op.featureId,
+            latencyMs: Date.now() - startMs,
+            reasonCode: 'ERR_AMBIGUOUS_OUTCOME',
+            evidence: { targetRedacted }
+          };
+        }
+        for (const it of items) {
+          await this.activeSocket.sendMessage(op.to, {
+            [it.kind]: it.buffer,
+            mimetype: it.mimetype,
+            ...(it.caption ? { caption: it.caption } : {}),
+            albumParentKey: parentRes.key
+          });
+        }
+        return {
+          status: 'accepted',
+          stage: 'server_ack',
+          usedFallback: false,
+          featureId: op.featureId,
+          messageId: parentId,
+          latencyMs: Date.now() - startMs,
+          evidence: { targetRedacted, expectedImageCount, childCount: items.length }
+        };
       } else if (op.kind === 'send.location') {
         payload = {
           location: {

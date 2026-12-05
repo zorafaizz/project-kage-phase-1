@@ -795,6 +795,22 @@ describe('RealZoBaileysAdapter Integration with Injected Socket Harness', () => 
           waveform: new Uint8Array(64).fill(50),
           seconds: o?.seconds ?? 2
         }),
+        buildStickerPayload: (buf, o) => ({
+          sticker: Buffer.from(buf),
+          mimetype: 'image/webp',
+          isAnimated: Boolean(o?.isAnimated)
+        }),
+        buildViewOnceMediaPayload: (inp) => ({
+          [String(inp.kind)]: Buffer.from(inp.buffer as Buffer),
+          mimetype: String(inp.mimetype),
+          viewOnce: true
+        }),
+        sendMediaAlbum: async (_sock, _jid, items) => ({
+          parentKey: { remoteJid: '120363999000111@g.us', id: 'alb-parent-1', fromMe: true },
+          childMessageIds: ['alb-c1', 'alb-c2'],
+          expectedImageCount: items.length,
+          expectedVideoCount: 0
+        }),
         generateWAMessageFromContent: (_jid, msg) => ({
           key: { id: 'v3-relayed-1', remoteJid: '120363999000111@g.us', fromMe: true },
           message: msg
@@ -827,6 +843,41 @@ describe('RealZoBaileysAdapter Integration with Injected Socket Harness', () => 
       ctx
     );
     expect(v3Ptt.status).toBe('accepted');
+    const stickerRes = await v3Adapter.perform(
+      {
+        kind: 'send.sticker',
+        to: '120363999000111@g.us',
+        dataBase64: 'UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=',
+        isAnimated: false
+      } as any,
+      ctx
+    );
+    expect(stickerRes.status).toBe('accepted');
+    const viewOnceRes = await v3Adapter.perform(
+      {
+        kind: 'send.view_once',
+        to: '120363999000111@g.us',
+        mediaKind: 'image',
+        mimeType: 'image/png',
+        dataBase64: Buffer.from([137, 80, 78, 71]).toString('base64'),
+        caption: 'VO test'
+      } as any,
+      ctx
+    );
+    expect(viewOnceRes.status).toBe('accepted');
+    const albumRes = await v3Adapter.perform(
+      {
+        kind: 'send.album',
+        to: '120363999000111@g.us',
+        items: [
+          { mediaKind: 'image', mimeType: 'image/png', dataBase64: Buffer.from([1, 2, 3, 4]).toString('base64') },
+          { mediaKind: 'image', mimeType: 'image/png', dataBase64: Buffer.from([5, 6, 7, 8]).toString('base64') }
+        ]
+      } as any,
+      ctx
+    );
+    expect(albumRes.status).toBe('accepted');
+    expect(albumRes.messageId).toBe('alb-parent-1');
     await v3Adapter.stop(ctx);
 
     await adapter.stop(ctx);

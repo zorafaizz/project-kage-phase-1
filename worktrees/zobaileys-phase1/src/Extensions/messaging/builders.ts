@@ -78,6 +78,8 @@ export interface NativeFlowMessageInput {
 export interface CarouselCardInput {
 	headerTitle?: string
 	headerSubtitle?: string
+	imageMessage?: proto.Message.IImageMessage
+	hasMediaAttachment?: boolean
 	body: string
 	footer?: string
 	buttons: readonly NativeFlowButtonSpec[]
@@ -512,7 +514,7 @@ export function buildCarouselMessage(
 				}
 
 				return {
-					...(card.headerTitle || card.headerSubtitle
+					...(card.headerTitle || card.headerSubtitle || card.imageMessage || card.hasMediaAttachment !== undefined
 						? {
 								header: {
 									...(card.headerTitle
@@ -526,7 +528,9 @@ export function buildCarouselMessage(
 													BUILDER_LIMITS.maxTitleChars
 												)
 											}
-										: {})
+										: {}),
+									...(card.imageMessage ? { imageMessage: card.imageMessage } : {}),
+									hasMediaAttachment: Boolean(card.imageMessage || card.hasMediaAttachment)
 								}
 							}
 						: {}),
@@ -550,10 +554,14 @@ export function buildCarouselMessage(
 					...(input.footer
 						? { footer: { text: assertBoundedString(input.footer, 'footer', BUILDER_LIMITS.maxFooterChars) } }
 						: {}),
-					carouselMessage: { cards, messageVersion: 1 }
+					carouselMessage: {
+						cards,
+						messageVersion: 1,
+						carouselCardType: proto.Message.InteractiveMessage.CarouselMessage.CarouselCardType.HSCROLL_CARDS
+					}
 				}
 			}
-			return { message, additionalNodes: [buildNativeFlowBizNode('carousel')] }
+			return { message, additionalNodes: [buildNativeFlowBizNode('mixed')] }
 		},
 		fallbackText,
 		policy
@@ -813,10 +821,16 @@ export function buildKeepInChatMessage(
 				})
 			}
 
+			const cleanKey: proto.IMessageKey = {
+				remoteJid: input.messageKey.remoteJid,
+				id: input.messageKey.id,
+				fromMe: Boolean(input.messageKey.fromMe),
+				...(input.messageKey.participant ? { participant: input.messageKey.participant } : {})
+			}
 			return {
 				message: {
 					keepInChatMessage: {
-						key: input.messageKey,
+						key: cleanKey,
 						keepType: input.keep ? proto.KeepType.KEEP_FOR_ALL : proto.KeepType.UNDO_KEEP_FOR_ALL,
 						timestampMs: input.timestampMs ?? Date.now()
 					}

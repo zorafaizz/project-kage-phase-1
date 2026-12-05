@@ -52,11 +52,12 @@ const SafeRecipientSchema = z
   .regex(/^[a-zA-Z0-9._-]+@(s\.whatsapp\.net|lid|g\.us|newsletter)$/, 'Invalid structured JID target');
 
 const SafeNativeFlowButtonSchema = z.object({
-  type: z.enum(['reply', 'url', 'copy']).default('reply'),
+  type: z.enum(['reply', 'url', 'copy', 'call', 'location']).default('reply'),
   id: z.string().min(1).max(64),
   displayText: z.string().min(1).max(64),
   url: z.string().url().optional(),
-  copyCode: z.string().max(128).optional()
+  copyCode: z.string().max(128).optional(),
+  phoneNumber: z.string().min(4).max(32).optional()
 });
 
 export const ValidatedOperationSchema = z.discriminatedUnion('kind', [
@@ -180,6 +181,8 @@ export const ValidatedOperationSchema = z.discriminatedUnion('kind', [
     featureId: z.literal('MSG-KEEP-IN-CHAT').default('MSG-KEEP-IN-CHAT'),
     to: SafeRecipientSchema,
     targetMessageId: z.string().min(1).max(128),
+    targetFromMe: z.boolean().default(true),
+    targetParticipant: SafeRecipientSchema.optional(),
     keep: z.boolean().default(true)
   }),
   z.object({
@@ -187,6 +190,7 @@ export const ValidatedOperationSchema = z.discriminatedUnion('kind', [
     featureId: z.literal('RICH-CAROUSEL').default('RICH-CAROUSEL'),
     to: SafeRecipientSchema,
     bodyText: z.string().min(1).max(512),
+    cardImageBase64: z.string().min(4).max(200_000).optional(),
     cards: z
       .array(
         z.object({
@@ -256,6 +260,38 @@ export const ValidatedOperationSchema = z.discriminatedUnion('kind', [
     to: SafeRecipientSchema,
     dataBase64: z.string().min(4).max(700_000),
     seconds: z.number().int().min(1).max(60).default(2)
+  }),
+  z.object({
+    kind: z.literal('send.sticker'),
+    featureId: z.literal('MED-STICKER-WEBP').default('MED-STICKER-WEBP'),
+    to: SafeRecipientSchema,
+    dataBase64: z.string().min(4).max(1_400_000),
+    isAnimated: z.boolean().default(false)
+  }),
+  z.object({
+    kind: z.literal('send.view_once'),
+    featureId: z.literal('MED-VIEW-ONCE').default('MED-VIEW-ONCE'),
+    to: SafeRecipientSchema,
+    mediaKind: z.enum(['image', 'audio']).default('image'),
+    mimeType: z.string().min(3).max(64).default('image/png'),
+    dataBase64: z.string().min(4).max(700_000),
+    caption: z.string().max(512).optional()
+  }),
+  z.object({
+    kind: z.literal('send.album'),
+    featureId: z.literal('RICH-ALBUM-CONTAINER').default('RICH-ALBUM-CONTAINER'),
+    to: SafeRecipientSchema,
+    items: z
+      .array(
+        z.object({
+          mediaKind: z.enum(['image', 'video']).default('image'),
+          mimeType: z.string().min(3).max(64).default('image/png'),
+          dataBase64: z.string().min(4).max(300_000),
+          caption: z.string().max(512).optional()
+        })
+      )
+      .min(2)
+      .max(5)
   })
 ]);
 export type ValidatedOperation = z.infer<typeof ValidatedOperationSchema>;

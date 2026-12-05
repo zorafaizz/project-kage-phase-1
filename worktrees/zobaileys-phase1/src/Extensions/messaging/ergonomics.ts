@@ -121,7 +121,7 @@ export function buildPinInChatMessage(input: PinInChatInput, policy: BuilderPoli
 			senderTimestampMs: input.senderTimestampMs ?? Date.now()
 		},
 		messageContextInfo: {
-			messageAddOnDurationInSecs: duration
+			messageAddOnDurationInSecs: input.pin ? duration : 0
 		}
 	}
 
@@ -388,5 +388,156 @@ export async function sendBuiltEnvelope(
 		messageId: waMsg.key.id ?? relayId,
 		usedFallback: false,
 		additionalNodesCount
+	}
+}
+
+export interface StickerPayload {
+	sticker: Buffer
+	mimetype: 'image/webp'
+	isAnimated: boolean
+}
+
+export interface ViewOnceMediaInput {
+	kind: 'image' | 'video' | 'audio'
+	buffer: Buffer
+	mimetype: string
+	caption?: string
+	ptt?: boolean
+	seconds?: number
+}
+
+export interface AlbumItemInput {
+	kind: 'image' | 'video'
+	buffer: Buffer
+	mimetype: string
+	caption?: string
+}
+
+/**
+ * Build a validated WebP sticker payload (checks RIFF/WEBP magic header and 1MB limit).
+ */
+export function buildStickerPayload(buffer: Buffer, options: { isAnimated?: boolean } = {}): StickerPayload {
+	if (!Buffer.isBuffer(buffer) || buffer.byteLength < 12) {
+		throw new ZoBaileysError('sticker buffer must be a valid WebP Buffer (>= 12 bytes)', {
+			reasonCode: 'ERR_VALIDATION',
+			statusCode: 400
+		})
+	}
+
+	if (buffer.byteLength > 1_048_576) {
+		throw new ZoBaileysError('sticker buffer exceeds 1MB limit', {
+			reasonCode: 'ERR_VALIDATION',
+			statusCode: 400
+		})
+	}
+
+	if (buffer.subarray(0, 4).toString('ascii') !== 'RIFF' || buffer.subarray(8, 12).toString('ascii') !== 'WEBP') {
+		throw new ZoBaileysError('sticker buffer must contain RIFF/WEBP header', {
+			reasonCode: 'ERR_VALIDATION',
+			statusCode: 400
+		})
+	}
+
+	return {
+		sticker: Buffer.from(buffer),
+		mimetype: 'image/webp',
+		isAnimated: Boolean(options.isAnimated)
+	}
+}
+
+/**
+ * Build a validated `viewOnce: true` media send payload for `sock.sendMessage`.
+ */
+export function buildViewOnceMediaPayload(input: ViewOnceMediaInput): Record<string, unknown> {
+	if (
+		!Buffer.isBuffer(input.buffer) ||
+		input.buffer.byteLength === 0 ||
+		input.buffer.byteLength > MAX_VOICE_NOTE_BYTES
+	) {
+		throw new ZoBaileysError(`viewOnce buffer must be 1..${MAX_VOICE_NOTE_BYTES} bytes`, {
+			reasonCode: 'ERR_VALIDATION',
+			statusCode: 400
+		})
+	}
+
+	if (typeof input.mimetype !== 'string' || !input.mimetype.includes('/')) {
+		throw new ZoBaileysError('viewOnce mimetype must be valid MIME type', {
+			reasonCode: 'ERR_VALIDATION',
+			statusCode: 400
+		})
+	}
+
+	return {
+		[input.kind]: Buffer.from(input.buffer),
+		mimetype: input.mimetype,
+		...(input.caption ? { caption: input.caption.slice(0, 1024) } : {}),
+		...(input.kind === 'audio' && input.ptt ? { ptt: true } : {}),
+		...(input.seconds !== undefined ? { seconds: input.seconds } : {}),
+		viewOnce: true
+	}
+}
+
+/**
+ * Send a grouped media album (`albumMessage` parent + associated image/video children).
+ */
+export async function sendMediaAlbum(
+	sock: {
+		sendMessage: (jid: string, content: Record<string, unknown>) => Promise<{ key?: proto.IMessageKey } | undefined>
+	},
+	jid: string,
+	items: readonly AlbumItemInput[]
+): Promise<{
+	parentKey: proto.IMessageKey
+	childMessageIds: string[]
+	expectedImageCount: number
+	expectedVideoCount: number
+}> {
+	if (items.length < 2 || items.length > 10) {
+		throw new ZoBaileysError('Album requires 2..10 media items', {
+			reasonCode: 'ERR_VALIDATION',
+			statusCode: 400
+		})
+	}
+
+	let expectedImageCount = 0
+	let expectedVideoCount = 0
+	for (const item of items) {
+		if (!Buffer.isBuffer(item.buffer) || item.buffer.byteLength === 0) {
+			throw new ZoBaileysError('Every album item requires a non-empty Buffer', {
+				reasonCode: 'ERR_VALIDATION',
+				statusCode: 400
+			})
+		}
+
+		if (item.kind === 'image') expectedImageCount += 1
+		else expectedVideoCount += 1
+	}
+
+	const parentRes = await sock.sendMessage(jid, {
+		album: { expectedImageCount, expectedVideoCount }
+	})
+	if (!parentRes?.key?.id) {
+		throw new ZoBaileysError('Failed to obtain album parent message key', {
+			reasonCode: 'ERR_PROTOCOL_INVALID',
+			statusCode: 500
+		})
+	}
+
+	const childMessageIds: string[] = []
+	for (const item of items) {
+		const sent = await sock.sendMessage(jid, {
+			[item.kind]: Buffer.from(item.buffer),
+			mimetype: item.mimetype,
+			...(item.caption ? { caption: item.caption.slice(0, 1024) } : {}),
+			albumParentKey: parentRes.key
+		})
+		if (sent?.key?.id) childMessageIds.push(sent.key.id)
+	}
+
+	return {
+		parentKey: parentRes.key,
+		childMessageIds,
+		expectedImageCount,
+		expectedVideoCount
 	}
 }
