@@ -833,7 +833,7 @@ export async function runCli(argv: string[]): Promise<number> {
   webCmd
     .command('init-auth')
     .description('Initialize salted owner passphrase and optional Cloudflare Worker origin secret')
-    .option('--password <pass>', 'Owner passphrase (min 12 chars; auto-generated if omitted)')
+    .option('--password <pass>', 'Owner passphrase (min 8 chars; auto-generated if omitted)')
     .option('--origin-secret <secret>', 'Explicit X-Kage-Origin-Secret shared token')
     .option('--generate-origin-secret', 'Generate a random 32-byte X-Kage-Origin-Secret token')
     .action((opts) => {

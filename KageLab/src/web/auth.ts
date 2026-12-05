@@ -68,10 +68,11 @@ export class WebAuthManager {
       opts.password && opts.password.length > 0
         ? opts.password
         : crypto.randomBytes(18).toString('base64url');
-    if (password.length < 12) {
-      throw new Error('Owner password must be at least 12 characters');
+    if (password.length < 8) {
+      throw new Error('Owner password must be at least 8 characters');
     }
 
+    const existing = this.loadRecord();
     const originSecret =
       opts.originSecret && opts.originSecret.length > 0
         ? opts.originSecret
@@ -89,7 +90,7 @@ export class WebAuthManager {
       saltHex: salt.toString('hex'),
       passwordHashHex: derived.toString('hex'),
       sessionSecretHex,
-      originSecretHashHex: originSecret ? sha256Hex(originSecret) : null,
+      originSecretHashHex: originSecret ? sha256Hex(originSecret) : existing?.originSecretHashHex ?? null,
       createdAt
     });
 
