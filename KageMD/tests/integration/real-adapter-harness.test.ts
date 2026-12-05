@@ -9,7 +9,16 @@ import {
   RealZoBaileysAdapter,
   type SocketLike
 } from '../../src/index.js';
-import { MemoryAuthAdapter, buildNativeFlowButtonsMessage, type AuthStorageAdapter } from 'zobaileys';
+import {
+  MemoryAuthAdapter,
+  buildAIRichResponseMessage,
+  buildCarouselMessage,
+  buildEventMessage,
+  buildKeepInChatMessage,
+  buildNativeFlowButtonsMessage,
+  buildOrderDisplayMessage,
+  type AuthStorageAdapter
+} from 'zobaileys';
 
 const tmpDirs: string[] = [];
 
@@ -503,7 +512,13 @@ describe('RealZoBaileysAdapter Integration with Injected Socket Harness', () => 
       sessionId: 'wa-01',
       authDir: path.join(dir, 'auth'),
       authAdapter: new MemoryAuthAdapter(),
-      enabledExperimentalFeatures: ['RICH-NATIVE-FLOW-BUTTONS'],
+      enabledExperimentalFeatures: [
+        'RICH-NATIVE-FLOW-BUTTONS',
+        'RICH-CAROUSEL',
+        'RICH-AI-RICH-RESPONSE',
+        'MSG-KEEP-IN-CHAT',
+        'BIZ-PAYMENT-ORDER-DISPLAY'
+      ],
       build: {
         engine: 'candidate',
         commit: 'test-commit',
@@ -512,6 +527,11 @@ describe('RealZoBaileysAdapter Integration with Injected Socket Harness', () => 
       },
       engineModule: {
         buildNativeFlowButtonsMessage,
+        buildCarouselMessage,
+        buildAIRichResponseMessage,
+        buildEventMessage,
+        buildKeepInChatMessage,
+        buildOrderDisplayMessage,
         generateWAMessageFromContent: (_jid, message) => ({
           key: { id: 'nf-msg-100', remoteJid: '120363999000111@g.us', fromMe: true },
           message
@@ -623,6 +643,84 @@ describe('RealZoBaileysAdapter Integration with Injected Socket Harness', () => 
     expect(rawMsgs).toEqual(['rx-raw-1']);
     expect(events.some((e) => e.kind === 'message.ack' && e.ackStatus === 'read')).toBe(true);
     expect(events.some((e) => e.kind === 'presence.updated')).toBe(true);
+    expect(relayCalls[0]?.opts?.additionalNodes).toBeDefined();
+
+    // Exercise ZoBaileys expanded builders & group features (mentions, location, contact, list, carousel, ai_rich, event, keep, order)
+    const mentionRes = await adapter.perform(
+      { kind: 'send.text', to: '120363999000111@g.us', text: 'Ping', mentions: ['62811110002@s.whatsapp.net'] } as any,
+      ctx
+    );
+    expect(mentionRes.status).toBe('accepted');
+
+    const locRes = await adapter.perform(
+      { kind: 'send.location', to: '120363999000111@g.us', latitude: -6.175392, longitude: 106.827153, name: 'Monas' } as any,
+      ctx
+    );
+    expect(locRes.status).toBe('accepted');
+
+    const vcardRes = await adapter.perform(
+      {
+        kind: 'send.contact',
+        to: '120363999000111@g.us',
+        displayName: 'KAGE Bot',
+        vcard: 'BEGIN:VCARD\nVERSION:3.0\nFN:KAGE Bot\nEND:VCARD'
+      } as any,
+      ctx
+    );
+    expect(vcardRes.status).toBe('accepted');
+
+    const listRes = await adapter.perform(
+      {
+        kind: 'send.native_flow',
+        to: '120363999000111@g.us',
+        bodyText: '[SYNTHETIC] List test',
+        buttons: [],
+        list: { buttonText: 'Open', sections: [{ title: 'Sec', rows: [{ id: 'r1', title: 'Row 1' }] }] }
+      } as any,
+      ctx
+    );
+    expect(listRes.status).toBe('accepted');
+    expect(listRes.evidence.additionalNodesCount).toBe(1);
+
+    for (const op of [
+      {
+        kind: 'send.carousel',
+        to: '120363999000111@g.us',
+        bodyText: 'Carousel',
+        cards: [{ body: 'Card 1', buttons: [{ type: 'reply', id: 'c1', displayText: 'Yes' }] }]
+      },
+      {
+        kind: 'send.ai_rich',
+        to: '120363999000111@g.us',
+        title: 'AI Report',
+        codeLanguage: 'ts',
+        code: 'console.log(1)',
+        tableRows: [{ heading: true, cells: ['Engine', 'Status'] }, { cells: ['candidate', 'OK'] }]
+      },
+      {
+        kind: 'send.event',
+        to: '120363999000111@g.us',
+        name: 'KAGE Check',
+        startTimeSec: 1_800_000_000
+      },
+      {
+        kind: 'send.keep_in_chat',
+        to: '120363999000111@g.us',
+        targetMessageId: 'orig-1',
+        keep: true
+      },
+      {
+        kind: 'send.order',
+        to: '120363999000111@g.us',
+        orderId: 'ORD-01',
+        orderTitle: 'Lab Inquiry',
+        itemCount: 2
+      }
+    ]) {
+      const res = await adapter.perform(op as any, ctx);
+      expect(res.status).toBe('accepted');
+      expect(res.evidence.relayedInteractive).toBe(true);
+    }
 
     await adapter.stop(ctx);
   });

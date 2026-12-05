@@ -15,15 +15,28 @@ const WorkerAdmissionSchema = z.object({
   expectedDigest: z.string().min(8),
   artifactPath: z.string().min(1),
   runtimeRootDir: z.string().min(1).optional(),
-  targetAlias: z.enum(['wa-01', 'wa-02', 'wa-03', 'wa-04']),
+  targetAlias: z.enum(['wa-01', 'wa-02', 'wa-03', 'wa-04', 'test-group-01']),
   operation: z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('send.text'), text: z.string().min(1).max(512) }),
-    z.object({ kind: z.literal('send.native_flow'), bodyText: z.string().min(1).max(256) }),
+    z.object({ kind: z.literal('send.text'), text: z.string().min(1).max(512), mentionsLabPeers: z.boolean().optional() }),
+    z.object({ kind: z.literal('send.native_flow'), bodyText: z.string().min(1).max(256), modeVariant: z.enum(['buttons', 'list']).optional() }),
     z.object({
       kind: z.literal('send.poll'),
       name: z.string().min(1),
-      options: z.array(z.string()).min(2)
+      options: z.array(z.string()).min(2),
+      selectableCount: z.number().int().min(1).max(12).optional()
     }),
+    z.object({ kind: z.literal('send.reaction'), emoji: z.string().min(1).max(16) }),
+    z.object({ kind: z.literal('send.edit'), newText: z.string().min(1).max(512) }),
+    z.object({ kind: z.literal('send.delete') }),
+    z.object({ kind: z.literal('send.location'), latitude: z.number(), longitude: z.number(), name: z.string().min(1), address: z.string().optional() }),
+    z.object({ kind: z.literal('send.contact'), displayName: z.string().min(1) }),
+    z.object({ kind: z.literal('send.event'), name: z.string().min(1), description: z.string().optional() }),
+    z.object({ kind: z.literal('send.keep_in_chat'), keep: z.boolean().default(true) }),
+    z.object({ kind: z.literal('send.carousel'), bodyText: z.string().min(1).max(256) }),
+    z.object({ kind: z.literal('send.ai_rich'), title: z.string().min(1).max(128) }),
+    z.object({ kind: z.literal('send.order'), orderId: z.string().min(1), orderTitle: z.string().min(1), itemCount: z.number().int().min(1) }),
+    z.object({ kind: z.literal('send.media'), mediaKind: z.enum(['image', 'document']), fileName: z.string().optional(), caption: z.string().optional() }),
+    z.object({ kind: z.literal('group.metadata') }),
     z.object({ kind: z.literal('health.ping') })
   ])
 });

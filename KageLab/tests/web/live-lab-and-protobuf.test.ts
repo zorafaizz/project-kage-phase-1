@@ -5,12 +5,14 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  KageLabDb,
   KageLabWebServer,
   WebAuthManager,
   compareProtoInspections,
   inspectProtoMessage,
   loadZpilWireScanner,
   sanitizeEvidencePayload,
+  seedFeaturesFromPhase0Registry,
   type EngineProtoObservation,
   type LiveWorkerAdapter,
   type LiveWorkerAlias,
@@ -201,6 +203,22 @@ class FakeLiveWorkerAdapter implements LiveWorkerAdapter {
       };
     } else if (kind === 'send.reaction') {
       messageObj = { reactionMessage: { text: String(request.emoji ?? '🧪'), key: { id: String(request.targetMessageId ?? '') } } };
+    } else if (kind === 'send.location') {
+      messageObj = { locationMessage: { degreesLatitude: Number(request.latitude ?? 0), degreesLongitude: Number(request.longitude ?? 0) } };
+    } else if (kind === 'send.contact') {
+      messageObj = { contactMessage: { displayName: String(request.displayName ?? 'Bot') } };
+    } else if (kind === 'send.event') {
+      messageObj = { eventMessage: { name: String(request.name ?? 'Event'), startTime: Number(request.startTimeSec ?? 1800000000) } };
+    } else if (kind === 'send.keep_in_chat') {
+      messageObj = { keepInChatMessage: { keepType: 1, key: { id: String(request.targetMessageId ?? '') } } };
+    } else if (kind === 'send.carousel') {
+      messageObj = { interactiveMessage: { carouselMessage: { cards: [{ body: { text: 'c1' } }] } } };
+    } else if (kind === 'send.ai_rich') {
+      messageObj = { richResponseMessage: { messageType: 1, submessages: [{ messageText: 'AI' }] } };
+    } else if (kind === 'send.order') {
+      messageObj = { orderMessage: { orderId: 'ORD-1', itemCount: 2 } };
+    } else if (kind === 'send.media') {
+      messageObj = request.mediaKind === 'image' ? { imageMessage: { mimetype: 'image/png' } } : { documentMessage: { fileName: 'a.txt' } };
     } else if (kind === 'send.edit' || kind === 'send.delete') {
       messageObj = { protocolMessage: { type: kind === 'send.edit' ? 14 : 0, key: { id: String(request.targetMessageId ?? '') } } };
     }
@@ -447,7 +465,7 @@ describe('Live Multi-Account Lab, Shared Group, and ZPIL Protobuf Inspector', ()
       tmpDb.close();
     };
 
-    for (const sc of ['MSG-EDIT-001', 'GRP-META-001', 'MSG-POLL-001', 'RICH-NF-001', 'MSG-DELETE-001']) {
+    for (const sc of ['MSG-EDIT-001', 'MSG-KEEP-001', 'RICH-LIST-001', 'RICH-CAROUSEL-001', 'RICH-AI-001', 'BIZ-ORDER-001', 'MED-IMAGE-001', 'MED-DOC-001', 'GRP-META-001', 'MSG-POLL-001', 'RICH-NF-001', 'MSG-DELETE-001']) {
       resetCooldown();
       const r = await fetch(`${url}/api/live/execute`, {
         method: 'POST',
@@ -457,13 +475,36 @@ describe('Live Multi-Account Lab, Shared Group, and ZPIL Protobuf Inspector', ()
       expect(r.status).toBe(200);
     }
 
+    // Exercise group feature wave across distinct active engines -> test-group-01
+    resetCooldown();
+    const waveRes = await fetch(`${url}/api/live/wave`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ scenarioIds: ['MSG-LOCATION-001', 'MSG-CONTACT-001', 'MSG-EVENT-001'] })
+    });
+    expect(waveRes.status).toBe(200);
+    const waveJson = (await waveRes.json()) as { results: Array<{ status: string; to: string }> };
+    expect(waveJson.results).toHaveLength(3);
+    expect(waveJson.results.every((x) => x.to === 'test-group-01' && (x.status === 'SUCCEEDED' || x.status === 'WAITING_MANUAL_REVIEW'))).toBe(true);
+
+    // Verify re-seeding features preserves recorded live_status across restarts
+    const checkDb = new KageLabDb(path.join(dir, 'kagelab.sqlite'));
+    seedFeaturesFromPhase0Registry(checkDb);
+    const preservedRow = checkDb.db
+      .prepare("SELECT live_status FROM features WHERE feature_id = 'RICH-CAROUSEL'")
+      .get() as { live_status?: string };
+    expect(preservedRow?.live_status).toBe('DELIVERED_CROSS_ENGINE');
+    checkDb.close();
+
     // 7. Submit wa-04 observer manual review for MSG-POLL-001 ticket
     const liveStateRes = await fetch(`${url}/api/live/state`, { headers: { cookie } });
     const liveState = (await liveStateRes.json()) as {
       manualReviews: Array<{ ticket_id: string; case_id: string; status: string }>;
       targets: Record<string, { maskedJid: string }>;
+      featureScorecard: Array<{ scenarioId: string; lastStatus: string }>;
     };
     expect(liveState.targets['wa-04']?.maskedJid).toContain('***');
+    expect(liveState.featureScorecard.some((s) => s.scenarioId === 'RICH-CAROUSEL-001' && s.lastStatus === 'WAITING_MANUAL_REVIEW')).toBe(true);
     const pollTicket = liveState.manualReviews.find((t) => t.case_id === 'MSG-POLL-001');
     expect(pollTicket?.status).toBe('PENDING_OWNER_OBSERVATION');
 

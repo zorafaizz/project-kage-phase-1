@@ -687,6 +687,21 @@ export class KageLabWebServer {
       return;
     }
 
+    if (pathname === '/api/live/wave') {
+      const parsed = z
+        .object({
+          scenarioIds: z.array(z.string().min(3).max(64)).max(20).optional()
+        })
+        .safeParse(body);
+      if (!parsed.success) {
+        sendJson(res, 400, { error: 'Invalid live wave payload' });
+        return;
+      }
+      const out = await this.liveLab.runGroupFeatureWave({ scenarioIds: parsed.data.scenarioIds });
+      sendJson(res, out.statusCode, out);
+      return;
+    }
+
     if (pathname === '/api/live/reviews/submit') {
       const parsed = z
         .object({

@@ -51,6 +51,14 @@ const SafeRecipientSchema = z
   .max(128)
   .regex(/^[a-zA-Z0-9._-]+@(s\.whatsapp\.net|lid|g\.us|newsletter)$/, 'Invalid structured JID target');
 
+const SafeNativeFlowButtonSchema = z.object({
+  type: z.enum(['reply', 'url', 'copy']).default('reply'),
+  id: z.string().min(1).max(64),
+  displayText: z.string().min(1).max(64),
+  url: z.string().url().optional(),
+  copyCode: z.string().max(128).optional()
+});
+
 export const ValidatedOperationSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('health.ping'),
@@ -61,23 +69,41 @@ export const ValidatedOperationSchema = z.discriminatedUnion('kind', [
     featureId: z.literal('MSG-TEXT-BASIC').default('MSG-TEXT-BASIC'),
     to: SafeRecipientSchema,
     text: z.string().min(1).max(4096),
-    quoteId: z.string().min(1).max(128).optional()
+    quoteId: z.string().min(1).max(128).optional(),
+    mentions: z.array(SafeRecipientSchema).max(10).optional()
   }),
   z.object({
     kind: z.literal('send.native_flow'),
     featureId: z.literal('RICH-NATIVE-FLOW-BUTTONS').default('RICH-NATIVE-FLOW-BUTTONS'),
     to: SafeRecipientSchema,
+    headerTitle: z.string().max(128).optional(),
     bodyText: z.string().min(1).max(1024),
+    footer: z.string().max(120).optional(),
     fallbackAllowed: z.boolean().default(false),
-    buttons: z
-      .array(
-        z.object({
-          id: z.string().min(1).max(64),
-          displayText: z.string().min(1).max(64)
-        })
-      )
-      .min(1)
-      .max(3)
+    buttons: z.array(SafeNativeFlowButtonSchema).max(4).default([]),
+    list: z
+      .object({
+        buttonText: z.string().min(1).max(64),
+        sections: z
+          .array(
+            z.object({
+              title: z.string().max(64).optional(),
+              rows: z
+                .array(
+                  z.object({
+                    id: z.string().min(1).max(64),
+                    title: z.string().min(1).max(64),
+                    description: z.string().max(128).optional()
+                  })
+                )
+                .min(1)
+                .max(5)
+            })
+          )
+          .min(1)
+          .max(3)
+      })
+      .optional()
   }),
   z.object({
     kind: z.literal('send.poll'),
@@ -122,6 +148,84 @@ export const ValidatedOperationSchema = z.discriminatedUnion('kind', [
     kind: z.literal('group.metadata'),
     featureId: z.literal('GRP-METADATA-READ').default('GRP-METADATA-READ'),
     to: SafeRecipientSchema
+  }),
+  z.object({
+    kind: z.literal('send.location'),
+    featureId: z.literal('MSG-LOCATION').default('MSG-LOCATION'),
+    to: SafeRecipientSchema,
+    latitude: z.number(),
+    longitude: z.number(),
+    name: z.string().max(128).optional(),
+    address: z.string().max(256).optional()
+  }),
+  z.object({
+    kind: z.literal('send.contact'),
+    featureId: z.literal('MSG-CONTACT-VCARD').default('MSG-CONTACT-VCARD'),
+    to: SafeRecipientSchema,
+    displayName: z.string().min(1).max(128),
+    vcard: z.string().min(10).max(2048)
+  }),
+  z.object({
+    kind: z.literal('send.event'),
+    featureId: z.literal('MSG-CORE-SEND-RECV').default('MSG-CORE-SEND-RECV'),
+    to: SafeRecipientSchema,
+    name: z.string().min(1).max(128),
+    description: z.string().max(512).optional(),
+    startTimeSec: z.number().int().positive()
+  }),
+  z.object({
+    kind: z.literal('send.keep_in_chat'),
+    featureId: z.literal('MSG-KEEP-IN-CHAT').default('MSG-KEEP-IN-CHAT'),
+    to: SafeRecipientSchema,
+    targetMessageId: z.string().min(1).max(128),
+    keep: z.boolean().default(true)
+  }),
+  z.object({
+    kind: z.literal('send.carousel'),
+    featureId: z.literal('RICH-CAROUSEL').default('RICH-CAROUSEL'),
+    to: SafeRecipientSchema,
+    bodyText: z.string().min(1).max(512),
+    cards: z
+      .array(
+        z.object({
+          headerTitle: z.string().max(64).optional(),
+          body: z.string().min(1).max(256),
+          footer: z.string().max(64).optional(),
+          buttons: z.array(SafeNativeFlowButtonSchema).min(1).max(3)
+        })
+      )
+      .min(1)
+      .max(4),
+    fallbackAllowed: z.boolean().default(false)
+  }),
+  z.object({
+    kind: z.literal('send.ai_rich'),
+    featureId: z.literal('RICH-AI-RICH-RESPONSE').default('RICH-AI-RICH-RESPONSE'),
+    to: SafeRecipientSchema,
+    title: z.string().min(1).max(128),
+    codeLanguage: z.string().min(1).max(32),
+    code: z.string().min(1).max(512),
+    tableRows: z
+      .array(
+        z.object({
+          heading: z.boolean().optional(),
+          cells: z.array(z.string().max(64)).min(1).max(4)
+        })
+      )
+      .min(1)
+      .max(5),
+    fallbackAllowed: z.boolean().default(false)
+  }),
+  z.object({
+    kind: z.literal('send.order'),
+    featureId: z.literal('BIZ-PAYMENT-ORDER-DISPLAY').default('BIZ-PAYMENT-ORDER-DISPLAY'),
+    to: SafeRecipientSchema,
+    orderId: z.string().min(1).max(64),
+    orderTitle: z.string().min(1).max(128),
+    itemCount: z.number().int().min(1).max(20),
+    totalAmount1000: z.number().int().min(0).optional(),
+    totalCurrencyCode: z.string().max(8).optional(),
+    fallbackAllowed: z.boolean().default(false)
   })
 ]);
 export type ValidatedOperation = z.infer<typeof ValidatedOperationSchema>;

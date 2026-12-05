@@ -62,3 +62,13 @@
 - **Root Cause:** `ZoBaileys/src/Defaults/baileys-version.json` bundles a static WA Web client revision (`[2, 3000, 1043857760]`), and `RealZoBaileysAdapter.openSocketGeneration` omitted `version` in `makeWASocket({...})`, while WhatsApp Web live servers expected the current revision (`[2, 3000, 1057516231]`) and terminated the handshake with `status=405`, which was also grouped under `ERR_PERMISSION_DENIED`.
 - **Fix:** Added optional `resolveLatestWaVersion` (default `false` so offline suites remain zero-network) and `waVersion` support plus cached resolution across `515` restarts in `KageMD/src/adapters/real-zobaileys-adapter.ts`, mapped `405` cleanly to `ERR_LIFECYCLE_INVALID` with `waVersion` context, and enabled `resolveLatestWaVersion: true` at live `KageLab` call sites (`KageLab/src/web/pairing-service.ts`, `KageLab/src/accounts/pairing-tty.ts`, `KageLab/src/workers/persistent-worker.ts`).
 - **Regression Test:** `KageMD/tests/integration/real-adapter-harness.test.ts` (verifies default `resolveLatestWaVersion: false` makes zero lookup calls, `resolveLatestWaVersion: true` resolves once and caches across a `515` socket restart, and `405` emits `ERR_LIFECYCLE_INVALID`).
+
+## `BUG-LIVE-003` — Group Quote Failure on Minimal Synthetic `quoted` Object (`MSG-QUOTE-001`)
+- **Discovered:** 2026-12-05 during bounded live Feature Expansion Wave into group `test-group-01` (`wa-03` `upstream`).
+- **Root Cause:** `RealZoBaileysAdapter.perform` supplied `{ quoted: { key: { remoteJid, id } } }` without `quoted.message` or `quoted.key.participant` (for group messages), causing Baileys quote serialization to throw `Cannot read properties of undefined (reading 'undefined')`.
+- **Disposition:** Documented in `engineering-memory/reports/LIVE_FEATURE_EXPANSION_REPORT.md`; queued for `KageMD` / `live-lab-service.ts` fix (attach observed `message` + `participant` metadata onto `quoted`).
+
+## `BUG-LIVE-004` — Extension-Only Scenarios Routed to `upstream` Worker in Round-Robin Wave
+- **Discovered:** 2026-12-05 during bounded live Feature Expansion Wave (`RICH-LIST-001`, `RICH-CAROUSEL-001` dispatched from `wa-03`).
+- **Root Cause:** `runGroupFeatureWave` rotated all scenarios uniformly across connected aliases (`wa-01..wa-03`), sending ZoBaileys extension-builder scenarios to `wa-03` (`upstream`), which correctly refused them with `ERR_EXPERIMENTAL_OPT_IN_REQUIRED`.
+- **Disposition:** Documented in `engineering-memory/reports/LIVE_FEATURE_EXPANSION_REPORT.md`; queued to constrain ZoBaileys-only builders in wave execution to `wa-01`/`wa-02`.

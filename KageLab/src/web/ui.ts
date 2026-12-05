@@ -820,6 +820,30 @@ export const CONTROL_CENTER_JS = `
 
     renderProtoTable(live.correlations || []);
     renderManualReviews(live.manualReviews || []);
+    renderScorecard(live.featureScorecard || []);
+  }
+
+  function renderScorecard(scorecard) {
+    const tbody = $('scorecard-tbody');
+    clearNode(tbody);
+    if (!scorecard || scorecard.length === 0) {
+      const tr = el('tr');
+      tr.appendChild(el('td', { colspan: '5' }, 'No live group feature scorecard rows yet.'));
+      tbody.appendChild(tr);
+      return;
+    }
+    for (const row of scorecard) {
+      const tr = el('tr');
+      tr.appendChild(el('td', null, row.scenarioId + ' (' + row.featureId + ')'));
+      const stCls = row.lastStatus === 'SUCCEEDED' || row.lastStatus === 'WAITING_MANUAL_REVIEW' ? 'badge badge-mint' : row.lastStatus === 'UNTESTED' ? 'badge' : 'badge badge-coral';
+      const stTd = el('td');
+      stTd.appendChild(el('span', { className: stCls }, row.lastStatus + (row.lastEngine !== '-' ? ' / ' + row.lastEngine : '')));
+      tr.appendChild(stTd);
+      tr.appendChild(el('td', null, row.crossEnginePeers + ' peers / ' + row.wireParity));
+      tr.appendChild(el('td', null, (row.wireTags && row.wireTags.length) ? ('[' + row.wireTags.join(',') + ']') : '-'));
+      tr.appendChild(el('td', null, row.wa04ReviewStatus || '-'));
+      tbody.appendChild(tr);
+    }
   }
 
   function renderProtoTable(correlations) {
@@ -1264,10 +1288,31 @@ export const CONTROL_CENTER_JS = `
         to: $('live-to-select').value,
         sendPresenceFirst: $('live-presence-chk').checked
       };
-      setLiveBanner('Comparing 3 connected engines live for ' + payload.scenarioId + '...', false);
+      setLiveBanner('Comparing 3 connected engines live for ' + payload.scenarioId + ' -> ' + payload.to + '...', false);
       const res = await api('/api/live/compare', 'POST', payload);
       setLiveBanner(res.ok ? ('Completed 3-engine live comparison (' + (res.data.results || []).length + ' runs)') : (res.data.error || 'Compare failed'), !res.ok);
       await refreshState();
+    });
+
+    $('btn-live-wave').addEventListener('click', async () => {
+      setLiveBanner('Running ZoBaileys Feature Expansion Wave into test-group-01 (takes ~1-2 min respecting 10s per-account cooldown)...', false);
+      const res = await api('/api/live/wave', 'POST', {});
+      setLiveBanner(
+        res.ok
+          ? ('Wave complete: ' + (res.data.results || []).length + ' group tests executed' + (res.data.haltedReason ? ' (halted: ' + res.data.haltedReason + ')' : ''))
+          : (res.data.error || 'Wave failed'),
+        !res.ok || Boolean(res.data.haltedReason)
+      );
+      await refreshState();
+    });
+
+    $('live-unlock-targets').addEventListener('change', (e) => {
+      const unlocked = Boolean(e.target.checked);
+      const toSel = $('live-to-select');
+      if (!unlocked) toSel.value = 'test-group-01';
+      for (const opt of toSel.options) {
+        if (opt.value !== 'test-group-01') opt.disabled = !unlocked;
+      }
     });
 
     document.querySelectorAll('[data-filter]').forEach((btn) => {
@@ -1432,7 +1477,11 @@ export function renderControlCenterHtml(): string {
 
       <div class="section-head" style="margin-top: 12px;">
         <h3 class="section-title">Live Cross-Account Scenario Runner</h3>
-        <label class="badge"><input id="live-presence-chk" type="checkbox"> <span>Send typing presence</span></label>
+        <div class="filter-row">
+          <span class="badge badge-mint">ALL TESTS ROUTED TO SELECTED GROUP</span>
+          <label class="badge"><input id="live-presence-chk" type="checkbox"> <span>Typing presence</span></label>
+          <label class="badge"><input id="live-unlock-targets" type="checkbox"> <span>Unlock DM targets</span></label>
+        </div>
       </div>
       <div class="live-exec-row">
         <select id="live-from-select" class="brutal-select">
@@ -1441,25 +1490,61 @@ export function renderControlCenterHtml(): string {
           <option value="wa-03">wa-03 (upstream)</option>
         </select>
         <select id="live-to-select" class="brutal-select">
-          <option value="test-group-01">test-group-01 (Shared Group)</option>
-          <option value="wa-02">wa-02</option>
-          <option value="wa-01">wa-01</option>
-          <option value="wa-03">wa-03</option>
-          <option value="wa-04">wa-04 (Observer)</option>
+          <option value="test-group-01">test-group-01 (Selected Group)</option>
+          <option value="wa-02" disabled>wa-02 (DM locked)</option>
+          <option value="wa-01" disabled>wa-01 (DM locked)</option>
+          <option value="wa-03" disabled>wa-03 (DM locked)</option>
+          <option value="wa-04" disabled>wa-04 (DM locked)</option>
         </select>
         <select id="live-scenario-select" class="brutal-select">
           <option value="MSG-TEXT-001">MSG-TEXT-001 — Basic Text Payload</option>
+          <option value="MSG-MENTION-001">MSG-MENTION-001 — Group @Mention Parity</option>
           <option value="MSG-QUOTE-001">MSG-QUOTE-001 — Quote / Reply Latest</option>
           <option value="MSG-REACT-001">MSG-REACT-001 — Reaction (🧪)</option>
           <option value="MSG-EDIT-001">MSG-EDIT-001 — Edit Own Latest Message</option>
           <option value="MSG-DELETE-001">MSG-DELETE-001 — Delete Own Latest Message</option>
-          <option value="MSG-POLL-001">MSG-POLL-001 — Poll Creation (+ Review wa-04)</option>
-          <option value="RICH-NF-001">RICH-NF-001 — Native Flow Buttons (+ Review wa-04)</option>
+          <option value="MSG-POLL-001">MSG-POLL-001 — Single Poll (+ wa-04 Review)</option>
+          <option value="MSG-POLL-MULTI-001">MSG-POLL-MULTI-001 — Multi-Select Poll (+ wa-04)</option>
+          <option value="MSG-LOCATION-001">MSG-LOCATION-001 — Location Pin (+ wa-04)</option>
+          <option value="MSG-CONTACT-001">MSG-CONTACT-001 — Contact vCard (+ wa-04)</option>
+          <option value="MSG-EVENT-001">MSG-EVENT-001 — Calendar Event (+ wa-04)</option>
+          <option value="MSG-KEEP-001">MSG-KEEP-001 — KeepInChat (+ wa-04)</option>
+          <option value="RICH-NF-001">RICH-NF-001 — NativeFlow Reply+URL+Copy (+ wa-04)</option>
+          <option value="RICH-LIST-001">RICH-LIST-001 — NativeFlow List Menu (+ wa-04)</option>
+          <option value="RICH-CAROUSEL-001">RICH-CAROUSEL-001 — Interactive Carousel (+ wa-04)</option>
+          <option value="RICH-AI-001">RICH-AI-001 — AI Rich Response (+ wa-04)</option>
+          <option value="BIZ-ORDER-001">BIZ-ORDER-001 — Order Display Inquiry (+ wa-04)</option>
+          <option value="MED-IMAGE-001">MED-IMAGE-001 — 1x1 PNG Image + Caption (+ wa-04)</option>
+          <option value="MED-DOC-001">MED-DOC-001 — Text Document Upload (+ wa-04)</option>
           <option value="GRP-META-001">GRP-META-001 — Group Metadata Query</option>
           <option value="LIFE-HEALTH-001">LIFE-HEALTH-001 — Socket Health Ping</option>
         </select>
-        <button id="btn-live-send" class="brutal-btn btn-yellow" type="button">SEND LIVE &amp; CORRELATE</button>
-        <button id="btn-live-compare" class="brutal-btn btn-lilac" type="button">COMPARE 3 ENGINES LIVE</button>
+        <button id="btn-live-send" class="brutal-btn btn-yellow" type="button">SEND TO GROUP</button>
+        <button id="btn-live-compare" class="brutal-btn btn-lilac" type="button">COMPARE 3 ENGINES</button>
+      </div>
+      <div style="margin-bottom: 12px;">
+        <button id="btn-live-wave" class="brutal-btn btn-mint" type="button">RUN FEATURE EXPANSION WAVE -&gt; GROUP</button>
+      </div>
+    </section>
+
+    <section class="brutal-card live-section">
+      <div class="section-head">
+        <h2 class="section-title">ZoBaileys Feature Expansion Scorecard (test-group-01)</h2>
+        <span class="badge badge-yellow">CANDIDATE · STABLE · UPSTREAM PARITY</span>
+      </div>
+      <div class="table-wrap" style="max-height:260px;overflow-y:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Scenario / Feature ID</th>
+              <th>L5 Server Status</th>
+              <th>L6 Cross-Engine</th>
+              <th>Wire Tags</th>
+              <th>L7 wa-04 Render</th>
+            </tr>
+          </thead>
+          <tbody id="scorecard-tbody"></tbody>
+        </table>
       </div>
     </section>
 

@@ -198,7 +198,16 @@ export class LiveMultiAccountLabService {
       connectTimeoutMs: 45_000,
       sendTimeoutMs: 15_000,
       enabledExperimentalFeatures:
-        params.engineRole === 'upstream' ? [] : ['RICH-NATIVE-FLOW-BUTTONS', 'MSG-POLL-VOTE-HELPER'],
+        params.engineRole === 'upstream'
+          ? []
+          : [
+              'RICH-NATIVE-FLOW-BUTTONS',
+              'RICH-CAROUSEL',
+              'RICH-AI-RICH-RESPONSE',
+              'MSG-KEEP-IN-CHAT',
+              'MSG-POLL-VOTE-HELPER',
+              'BIZ-PAYMENT-ORDER-DISPLAY'
+            ],
       build: {
         engine: params.engineRole,
         commit: params.engineRole,
@@ -700,6 +709,7 @@ export class LiveMultiAccountLabService {
     const needsTargetMsg =
       params.scenarioId === 'MSG-QUOTE-001' ||
       params.scenarioId === 'MSG-REACT-001' ||
+      params.scenarioId === 'MSG-KEEP-001' ||
       params.scenarioId === 'MSG-EDIT-001' ||
       params.scenarioId === 'MSG-DELETE-001';
     const resolvedTargetMsgId = needsTargetMsg
@@ -751,11 +761,18 @@ export class LiveMultiAccountLabService {
 
     let opPayload: Record<string, unknown>;
     if (scenario.operation.kind === 'send.text') {
+      const targetsMap = this.opts.approvals.loadAllTargets();
+      const mentions = scenario.operation.mentionsLabPeers
+        ? (['wa-01', 'wa-02', 'wa-03', 'wa-04'] as const)
+            .filter((a) => a !== params.from && Boolean(targetsMap[a]))
+            .map((a) => targetsMap[a]!)
+        : undefined;
       opPayload = {
         kind: 'send.text',
         to: targetJid,
         text: params.textOverride?.trim() || `${scenario.operation.text} (${params.from}/${worker.engineRole})`,
-        ...(resolvedTargetMsgId ? { quoteId: resolvedTargetMsgId } : {})
+        ...(resolvedTargetMsgId ? { quoteId: resolvedTargetMsgId } : {}),
+        ...(mentions && mentions.length > 0 ? { mentions } : {})
       };
     } else if (scenario.operation.kind === 'send.poll') {
       opPayload = {
@@ -763,19 +780,148 @@ export class LiveMultiAccountLabService {
         to: targetJid,
         name: `${scenario.operation.name} (${params.from})`,
         options: scenario.operation.options,
-        selectableCount: 1
+        selectableCount: scenario.operation.selectableCount ?? 1
       };
     } else if (scenario.operation.kind === 'send.native_flow') {
+      if (scenario.operation.modeVariant === 'list') {
+        opPayload = {
+          kind: 'send.native_flow',
+          to: targetJid,
+          headerTitle: 'ZoBaileys NativeFlow List',
+          bodyText: `${scenario.operation.bodyText} (${params.from}/${worker.engineRole})`,
+          footer: 'Project KAGE Lab',
+          fallbackAllowed: false,
+          buttons: [],
+          list: {
+            buttonText: 'Open Menu',
+            sections: [
+              {
+                title: 'Feature Checks',
+                rows: [
+                  { id: 'row-nf', title: 'NativeFlow Buttons', description: 'Verify interactive buttons' },
+                  { id: 'row-car', title: 'Carousel Cards', description: 'Verify card container' }
+                ]
+              }
+            ]
+          }
+        };
+      } else {
+        opPayload = {
+          kind: 'send.native_flow',
+          to: targetJid,
+          headerTitle: 'ZoBaileys NativeFlow Buttons',
+          bodyText: `${scenario.operation.bodyText} (${params.from}/${worker.engineRole})`,
+          footer: 'Project KAGE Lab',
+          fallbackAllowed: false,
+          buttons: [
+            { type: 'reply', id: 'kage-opt-pass', displayText: 'Pass Render' },
+            { type: 'copy', id: 'kage-opt-copy', displayText: 'Copy Code', copyCode: 'KAGE-PROTO-OK' },
+            { type: 'url', id: 'kage-opt-url', displayText: 'Control Panel', url: 'https://kgwa.itsfaiz.my.id' }
+          ]
+        };
+      }
+    } else if (scenario.operation.kind === 'send.carousel') {
       opPayload = {
-        kind: 'send.native_flow',
+        kind: 'send.carousel',
         to: targetJid,
-        bodyText: `${scenario.operation.bodyText} (${params.from})`,
+        bodyText: `${scenario.operation.bodyText} (${params.from}/${worker.engineRole})`,
         fallbackAllowed: false,
-        buttons: [
-          { id: 'kage-opt-1', displayText: 'Pass' },
-          { id: 'kage-opt-2', displayText: 'Inspect' }
+        cards: [
+          {
+            headerTitle: 'Card 1 — Core Protobuf',
+            body: 'Verify multi-card InteractiveMessage schema',
+            footer: 'wa-04 visual check',
+            buttons: [{ type: 'reply', id: 'car-1', displayText: 'Rendered OK' }]
+          },
+          {
+            headerTitle: 'Card 2 — Control Center',
+            body: 'Verify CTA URL inside carousel card',
+            footer: 'Project KAGE',
+            buttons: [{ type: 'url', id: 'car-2', displayText: 'Open Lab', url: 'https://kgwa.itsfaiz.my.id' }]
+          }
         ]
       };
+    } else if (scenario.operation.kind === 'send.ai_rich') {
+      opPayload = {
+        kind: 'send.ai_rich',
+        to: targetJid,
+        title: `${scenario.operation.title} (${params.from}/${worker.engineRole})`,
+        codeLanguage: 'ts',
+        code: 'export const status = "ZoBaileys AI Rich Block OK";',
+        tableRows: [
+          { heading: true, cells: ['Engine', 'Role', 'Status'] },
+          { cells: [params.from, worker.engineRole, 'LIVE_TEST'] }
+        ],
+        fallbackAllowed: false
+      };
+    } else if (scenario.operation.kind === 'send.location') {
+      opPayload = {
+        kind: 'send.location',
+        to: targetJid,
+        latitude: scenario.operation.latitude,
+        longitude: scenario.operation.longitude,
+        name: `${scenario.operation.name} (${params.from})`,
+        ...(scenario.operation.address ? { address: scenario.operation.address } : {})
+      };
+    } else if (scenario.operation.kind === 'send.contact') {
+      opPayload = {
+        kind: 'send.contact',
+        to: targetJid,
+        displayName: scenario.operation.displayName,
+        vcard: 'BEGIN:VCARD\nVERSION:3.0\nFN:KAGE Synthetic Lab Bot\nORG:Project KAGE Lab;\nTEL;type=CELL;type=VOICE;waid=00000000000:+00000000000\nEND:VCARD'
+      };
+    } else if (scenario.operation.kind === 'send.event') {
+      opPayload = {
+        kind: 'send.event',
+        to: targetJid,
+        name: `${scenario.operation.name} (${params.from})`,
+        ...(scenario.operation.description ? { description: scenario.operation.description } : {}),
+        startTimeSec: Math.floor(Date.now() / 1000) + 3600
+      };
+    } else if (scenario.operation.kind === 'send.keep_in_chat') {
+      opPayload = {
+        kind: 'send.keep_in_chat',
+        to: targetJid,
+        targetMessageId: resolvedTargetMsgId!,
+        keep: scenario.operation.keep
+      };
+    } else if (scenario.operation.kind === 'send.order') {
+      opPayload = {
+        kind: 'send.order',
+        to: targetJid,
+        orderId: scenario.operation.orderId,
+        orderTitle: `${scenario.operation.orderTitle} (${params.from})`,
+        itemCount: scenario.operation.itemCount,
+        totalAmount1000: 15000,
+        totalCurrencyCode: 'IDR',
+        fallbackAllowed: false
+      };
+    } else if (scenario.operation.kind === 'send.media') {
+      const SYNTHETIC_1X1_PNG_B64 =
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+      if (scenario.operation.mediaKind === 'image') {
+        opPayload = {
+          kind: 'send.media',
+          to: targetJid,
+          mediaKind: 'image',
+          mimeType: 'image/png',
+          dataBase64: SYNTHETIC_1X1_PNG_B64,
+          caption: `${scenario.operation.caption ?? '[SYNTHETIC] Image'} (${params.from})`
+        };
+      } else {
+        opPayload = {
+          kind: 'send.media',
+          to: targetJid,
+          mediaKind: 'document',
+          mimeType: 'text/plain',
+          dataBase64: Buffer.from(
+            `Project KAGE Synthetic Lab Document (${params.from}/${worker.engineRole})\nVerified inside test-group-01.\n`,
+            'utf8'
+          ).toString('base64'),
+          fileName: scenario.operation.fileName ?? 'kage-synthetic.txt',
+          caption: `${scenario.operation.caption ?? '[SYNTHETIC] Document'} (${params.from})`
+        };
+      }
     } else if (scenario.operation.kind === 'send.reaction') {
       opPayload = {
         kind: 'send.reaction',
@@ -999,6 +1145,146 @@ export class LiveMultiAccountLabService {
     return { ok: true, statusCode: 200, results };
   }
 
+  public async runGroupFeatureWave(params: {
+    scenarioIds?: readonly string[];
+    perStepDelayMs?: number;
+  } = {}): Promise<{
+    ok: boolean;
+    statusCode: number;
+    results?: Array<Record<string, unknown>>;
+    haltedReason?: string;
+    error?: string;
+  }> {
+    const gate = this.assertLiveGateOpen();
+    if (!gate.ok) return { ok: false, statusCode: gate.statusCode, error: gate.reason };
+
+    const groupJid = this.opts.approvals.resolveTargetJid('test-group-01');
+    if (!groupJid) {
+      return { ok: false, statusCode: 400, error: 'Select or create test-group-01 first before running group feature wave' };
+    }
+
+    const activeAliases = (['wa-01', 'wa-02', 'wa-03'] as const).filter((a) => this.workers.has(a));
+    if (activeAliases.length === 0) {
+      return { ok: false, statusCode: 400, error: 'Start live workers before running group feature wave' };
+    }
+
+    const defaultWaveIds = [
+      'GRP-META-001',
+      'MSG-TEXT-001',
+      'MSG-MENTION-001',
+      'MSG-QUOTE-001',
+      'MSG-REACT-001',
+      'MSG-LOCATION-001',
+      'MSG-CONTACT-001',
+      'MSG-POLL-MULTI-001',
+      'MSG-EVENT-001',
+      'MED-IMAGE-001',
+      'RICH-NF-001',
+      'RICH-LIST-001',
+      'MED-DOC-001',
+      'RICH-CAROUSEL-001',
+      'RICH-AI-001'
+    ];
+    const requested = params.scenarioIds && params.scenarioIds.length > 0 ? params.scenarioIds : defaultWaveIds;
+    const stepDelayMs = params.perStepDelayMs ?? this.compareSpacingMs;
+    const minIntervalMs = this.opts.approvals.loadManifest().limits.minIntervalMs;
+
+    const results: Array<Record<string, unknown>> = [];
+    const lastSentByAlias = new Map<LiveWorkerAlias, number>();
+    let haltedReason: string | undefined;
+
+    for (let i = 0; i < requested.length; i++) {
+      if (this.opts.db.isKillSwitchActive()) {
+        haltedReason = 'kill-switch-active';
+        break;
+      }
+
+      const scenarioId = requested[i]!;
+      const sender = activeAliases[i % activeAliases.length]!;
+
+      if (stepDelayMs > 0) {
+        const lastAt = lastSentByAlias.get(sender);
+        if (lastAt !== undefined) {
+          const elapsed = Date.now() - lastAt;
+          if (elapsed < minIntervalMs + 500) {
+            await new Promise((r) => setTimeout(r, minIntervalMs + 500 - elapsed));
+          }
+        } else if (i > 0) {
+          await new Promise((r) => setTimeout(r, stepDelayMs));
+        }
+      }
+
+      const res = await this.executeLiveScenario({
+        scenarioId,
+        from: sender,
+        to: 'test-group-01',
+        sendPresenceFirst: scenarioId === 'MSG-TEXT-001'
+      });
+      lastSentByAlias.set(sender, Date.now());
+
+      const item = res.run ?? { scenarioId, from: sender, to: 'test-group-01', status: 'BLOCKED', error: res.error };
+      results.push(item);
+
+      const errStr = String(res.error ?? (res.run as { reason?: string } | undefined)?.reason ?? '');
+      if (/status=(401|403|405)|restricted|logged out/i.test(errStr)) {
+        haltedReason = errStr;
+        break;
+      }
+    }
+
+    this.opts.emitEvent({
+      category: 'runs',
+      type: 'live.wave.completed',
+      message: `Group feature wave finished (${results.length}/${requested.length} scenarios${haltedReason ? `, halted: ${haltedReason}` : ''})`
+    });
+
+    return { ok: true, statusCode: 200, results, ...(haltedReason ? { haltedReason } : {}) };
+  }
+
+  public buildFeatureScorecard(): Array<Record<string, unknown>> {
+    const liveRuns = this.opts.db.db
+      .prepare(
+        `SELECT r.run_id, r.case_id, r.engine_role, r.status, r.reason, r.created_at,
+                mr.status AS mr_status, mr.observed_outcome AS mr_outcome
+         FROM runs r
+         LEFT JOIN manual_reviews mr ON mr.run_id = r.run_id
+         WHERE r.mode = 'live' AND r.account_alias = 'test-group-01'
+         ORDER BY r.created_at DESC, r.rowid DESC`
+      )
+      .all() as Array<{
+      run_id: string;
+      case_id: string;
+      engine_role: string;
+      status: string;
+      reason: string | null;
+      mr_status: string | null;
+      mr_outcome: string | null;
+    }>;
+
+    const latestByScenario = new Map<string, (typeof liveRuns)[number]>();
+    for (const row of liveRuns) {
+      if (!latestByScenario.has(row.case_id)) {
+        latestByScenario.set(row.case_id, row);
+      }
+    }
+
+    return BUILTIN_SCENARIOS.map((sc) => {
+      const latest = latestByScenario.get(sc.id);
+      const corr = [...this.correlations.values()].reverse().find((c) => c.scenarioId === sc.id && c.targetAlias === 'test-group-01');
+      return {
+        scenarioId: sc.id,
+        featureId: sc.featureId,
+        lastStatus: latest?.status ?? 'UNTESTED',
+        lastEngine: latest?.engine_role ?? '-',
+        reason: latest?.reason ?? null,
+        crossEnginePeers: corr ? corr.observations.length : 0,
+        wireParity: corr ? corr.diff.parity : '-',
+        wireTags: corr ? corr.diff.discoveredWireTags : [],
+        wa04ReviewStatus: latest?.mr_outcome ?? latest?.mr_status ?? (sc.requiresManualReview ? 'NEEDS_LIVE_RUN' : 'N/A')
+      };
+    });
+  }
+
   public listManualReviews(): Array<Record<string, unknown>> {
     return this.opts.db.db
       .prepare('SELECT ticket_id, run_id, case_id, observer_alias, status, observed_outcome, client_platform, notes, created_at, updated_at FROM manual_reviews ORDER BY created_at DESC, rowid DESC LIMIT 25')
@@ -1108,7 +1394,8 @@ export class LiveMultiAccountLabService {
       targets: this.opts.approvals.getSanitizedTargetsSummary(),
       correlations,
       manualReviews: this.listManualReviews(),
-      dailyUsage
+      dailyUsage,
+      featureScorecard: this.buildFeatureScorecard()
     };
   }
 }

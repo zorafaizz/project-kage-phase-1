@@ -4,7 +4,12 @@ import {
   AtomicFileAuthAdapter,
   DisconnectReason,
   IdentityResolver,
+  buildAIRichResponseMessage,
+  buildCarouselMessage,
+  buildEventMessage,
+  buildKeepInChatMessage,
   buildNativeFlowButtonsMessage,
+  buildOrderDisplayMessage,
   buildPollCreationMessage,
   createDefaultFeatureRegistry,
   normalizeIdentityJid,
@@ -88,6 +93,11 @@ export interface BaileysEngineModule {
   createDefaultFeatureRegistry?: (opts?: Record<string, unknown>) => FeatureRegistry;
   buildNativeFlowButtonsMessage?: typeof buildNativeFlowButtonsMessage;
   buildPollCreationMessage?: typeof buildPollCreationMessage;
+  buildCarouselMessage?: typeof buildCarouselMessage;
+  buildAIRichResponseMessage?: typeof buildAIRichResponseMessage;
+  buildEventMessage?: typeof buildEventMessage;
+  buildKeepInChatMessage?: typeof buildKeepInChatMessage;
+  buildOrderDisplayMessage?: typeof buildOrderDisplayMessage;
 }
 
 export interface RealZoBaileysAdapterOptions {
@@ -903,6 +913,312 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
     }));
   }
 
+  private toNativeFlowButtonSpec(b: {
+    type?: 'reply' | 'url' | 'copy';
+    id: string;
+    displayText: string;
+    url?: string;
+    copyCode?: string;
+  }) {
+    if (b.type === 'url') {
+      return { type: 'url' as const, displayText: b.displayText, url: b.url ?? 'https://kgwa.itsfaiz.my.id' };
+    }
+    if (b.type === 'copy') {
+      return { type: 'copy' as const, displayText: b.displayText, copyCode: b.copyCode ?? b.id };
+    }
+    return { type: 'reply' as const, id: b.id, displayText: b.displayText };
+  }
+
+  private async relayBuiltEnvelope(params: {
+    to: string;
+    featureId: string;
+    built: {
+      message: Record<string, unknown>;
+      usedFallback: boolean;
+      encodedByteLength: number;
+      additionalNodes?: unknown[];
+    };
+    fallbackText: string;
+    targetRedacted: string;
+    startMs: number;
+    ctx: OperationContext;
+  }): Promise<OperationResult | { payload: Record<string, unknown>; usedFallback: boolean }> {
+    const { built } = params;
+    if (built.usedFallback) {
+      return {
+        payload: { text: String((built.message as { conversation?: unknown }).conversation ?? params.fallbackText) },
+        usedFallback: true
+      };
+    }
+    if (
+      typeof this.activeSocket?.relayMessage !== 'function' ||
+      typeof this.engine.generateWAMessageFromContent !== 'function'
+    ) {
+      return {
+        status: 'failed',
+        stage: 'build',
+        featureId: params.featureId,
+        latencyMs: Date.now() - params.startMs,
+        reasonCode: 'ERR_VALIDATION_REJECTED',
+        errorMessage: 'Direct arbitrary proto relay disabled outside explicit relay support',
+        evidence: { encodedBytes: built.encodedByteLength }
+      };
+    }
+
+    const waMsg = this.engine.generateWAMessageFromContent(params.to, built.message, {
+      userJid: this.getSelfIdentity().jid ?? params.to
+    });
+    const additionalNodesCount = Array.isArray(built.additionalNodes) ? built.additionalNodes.length : 0;
+    const relayMsgId = await this.activeSocket.relayMessage(
+      params.to,
+      (waMsg.message ?? built.message) as Record<string, unknown>,
+      {
+        messageId: waMsg.key?.id,
+        ...(additionalNodesCount > 0 ? { additionalNodes: built.additionalNodes } : {})
+      }
+    );
+    const finalMsgId = waMsg.key?.id ?? relayMsgId;
+    if (!finalMsgId) {
+      return {
+        status: 'ambiguous',
+        stage: 'ambiguous',
+        usedFallback: false,
+        featureId: params.featureId,
+        latencyMs: Date.now() - params.startMs,
+        reasonCode: 'ERR_AMBIGUOUS_OUTCOME',
+        evidence: {
+          targetRedacted: params.targetRedacted,
+          encodedBytes: built.encodedByteLength,
+          relayedInteractive: true,
+          additionalNodesCount
+        }
+      };
+    }
+
+    this.emit({
+      eventId: `sent:${finalMsgId}`,
+      correlationId: params.ctx.runId,
+      generationId: this.activeGeneration,
+      kind: 'message.sent',
+      timestampMs: Date.now(),
+      sessionId: this.sessionId,
+      chatJidRedacted: params.targetRedacted,
+      messageId: finalMsgId,
+      fromMe: true,
+      ackStatus: 'server_ack',
+      metadata: {
+        featureId: params.featureId,
+        usedFallback: false,
+        realSocket: true,
+        relayedInteractive: true,
+        additionalNodesCount
+      }
+    });
+    return {
+      status: 'accepted',
+      stage: 'server_ack',
+      usedFallback: false,
+      featureId: params.featureId,
+      messageId: finalMsgId,
+      latencyMs: Date.now() - params.startMs,
+      evidence: {
+        targetRedacted: params.targetRedacted,
+        usedFallback: false,
+        encodedBytes: built.encodedByteLength,
+        relayedInteractive: true,
+        additionalNodesCount
+      }
+    };
+  }
+
+  private async handleBuilderOperation(
+    op: Extract<
+      ValidatedOperation,
+      {
+        kind: 'send.native_flow' | 'send.carousel' | 'send.ai_rich' | 'send.event' | 'send.keep_in_chat' | 'send.order';
+      }
+    >,
+    targetRedacted: string,
+    startMs: number,
+    ctx: OperationContext
+  ): Promise<OperationResult | { payload: Record<string, unknown>; usedFallback: boolean }> {
+    const policyOpts = { registry: this.registry, fallback: (op.kind === 'send.event' || op.kind === 'send.keep_in_chat' ? 'none' : op.fallbackAllowed ? 'text' : 'none') as 'none' | 'text' };
+    const optInCheck = (featureId: string, fallbackAllowed: boolean, fallbackText: string, hasBuilder: boolean) => {
+      if (hasBuilder && this.registry?.isEnabled(featureId)) return null;
+      if (!fallbackAllowed) {
+        return {
+          status: 'rejected-before-dispatch' as const,
+          stage: 'build' as const,
+          featureId,
+          latencyMs: Date.now() - startMs,
+          reasonCode: 'ERR_EXPERIMENTAL_OPT_IN_REQUIRED',
+          errorMessage: `Builder ${featureId} unsupported or not opted in; fallback disallowed`,
+          evidence: { fallbackAllowed: false }
+        };
+      }
+      return { payload: { text: fallbackText }, usedFallback: true };
+    };
+
+    if (op.kind === 'send.native_flow') {
+      const fn = this.engine.buildNativeFlowButtonsMessage;
+      const denyOrFallback = optInCheck(
+        op.featureId,
+        op.fallbackAllowed,
+        `${op.bodyText}\n${op.buttons.map((b) => `[${b.displayText}]`).join(' ')}`,
+        typeof fn === 'function'
+      );
+      if (denyOrFallback) return denyOrFallback;
+      const built = fn!(
+        {
+          ...(op.headerTitle ? { headerTitle: op.headerTitle } : {}),
+          body: op.bodyText,
+          ...(op.footer ? { footer: op.footer } : {}),
+          ...(op.buttons.length > 0 ? { buttons: op.buttons.map((b) => this.toNativeFlowButtonSpec(b)) } : {}),
+          ...(op.list ? { list: op.list } : {})
+        },
+        policyOpts
+      );
+      return this.relayBuiltEnvelope({
+        to: op.to,
+        featureId: op.featureId,
+        built: built as unknown as { message: Record<string, unknown>; usedFallback: boolean; encodedByteLength: number; additionalNodes?: unknown[] },
+        fallbackText: op.bodyText,
+        targetRedacted,
+        startMs,
+        ctx
+      });
+    }
+
+    if (op.kind === 'send.carousel') {
+      const fn = this.engine.buildCarouselMessage;
+      const denyOrFallback = optInCheck(op.featureId, op.fallbackAllowed, op.bodyText, typeof fn === 'function');
+      if (denyOrFallback) return denyOrFallback;
+      const built = fn!(
+        {
+          body: op.bodyText,
+          cards: op.cards.map((c) => ({
+            ...(c.headerTitle ? { headerTitle: c.headerTitle } : {}),
+            body: c.body,
+            ...(c.footer ? { footer: c.footer } : {}),
+            buttons: c.buttons.map((b) => this.toNativeFlowButtonSpec(b))
+          }))
+        },
+        policyOpts
+      );
+      return this.relayBuiltEnvelope({
+        to: op.to,
+        featureId: op.featureId,
+        built: built as unknown as { message: Record<string, unknown>; usedFallback: boolean; encodedByteLength: number; additionalNodes?: unknown[] },
+        fallbackText: op.bodyText,
+        targetRedacted,
+        startMs,
+        ctx
+      });
+    }
+
+    if (op.kind === 'send.ai_rich') {
+      const fn = this.engine.buildAIRichResponseMessage;
+      const denyOrFallback = optInCheck(op.featureId, op.fallbackAllowed, op.title, typeof fn === 'function');
+      if (denyOrFallback) return denyOrFallback;
+      const built = fn!(
+        {
+          blocks: [
+            { type: 'text', text: op.title },
+            { type: 'code', language: op.codeLanguage, code: op.code },
+            { type: 'table', title: op.title, rows: op.tableRows }
+          ]
+        },
+        policyOpts
+      );
+      return this.relayBuiltEnvelope({
+        to: op.to,
+        featureId: op.featureId,
+        built: built as unknown as { message: Record<string, unknown>; usedFallback: boolean; encodedByteLength: number; additionalNodes?: unknown[] },
+        fallbackText: op.title,
+        targetRedacted,
+        startMs,
+        ctx
+      });
+    }
+
+    if (op.kind === 'send.event') {
+      const fn = this.engine.buildEventMessage;
+      if (typeof fn !== 'function') {
+        return {
+          status: 'rejected-before-dispatch',
+          stage: 'build',
+          featureId: op.featureId,
+          latencyMs: Date.now() - startMs,
+          reasonCode: 'ERR_EXPERIMENTAL_OPT_IN_REQUIRED',
+          errorMessage: 'Event builder unsupported on selected engine',
+          evidence: { fallbackAllowed: false }
+        };
+      }
+      const built = fn(
+        {
+          name: op.name,
+          ...(op.description ? { description: op.description } : {}),
+          startTimeSec: op.startTimeSec
+        },
+        { fallback: 'none' }
+      );
+      return this.relayBuiltEnvelope({
+        to: op.to,
+        featureId: op.featureId,
+        built: built as unknown as { message: Record<string, unknown>; usedFallback: boolean; encodedByteLength: number; additionalNodes?: unknown[] },
+        fallbackText: op.name,
+        targetRedacted,
+        startMs,
+        ctx
+      });
+    }
+
+    if (op.kind === 'send.keep_in_chat') {
+      const fn = this.engine.buildKeepInChatMessage;
+      const denyOrFallback = optInCheck(op.featureId, false, 'Keep in chat', typeof fn === 'function');
+      if (denyOrFallback) return denyOrFallback;
+      const built = fn!(
+        {
+          messageKey: { remoteJid: op.to, id: op.targetMessageId, fromMe: true },
+          keep: op.keep
+        },
+        { registry: this.registry, fallback: 'none' }
+      );
+      return this.relayBuiltEnvelope({
+        to: op.to,
+        featureId: op.featureId,
+        built: built as unknown as { message: Record<string, unknown>; usedFallback: boolean; encodedByteLength: number; additionalNodes?: unknown[] },
+        fallbackText: 'Keep in chat',
+        targetRedacted,
+        startMs,
+        ctx
+      });
+    }
+
+    const fn = this.engine.buildOrderDisplayMessage;
+    const denyOrFallback = optInCheck(op.featureId, op.fallbackAllowed, op.orderTitle, typeof fn === 'function');
+    if (denyOrFallback) return denyOrFallback;
+    const built = fn!(
+      {
+        orderId: op.orderId,
+        orderTitle: op.orderTitle,
+        itemCount: op.itemCount,
+        ...(op.totalAmount1000 !== undefined ? { totalAmount1000: op.totalAmount1000 } : {}),
+        ...(op.totalCurrencyCode ? { totalCurrencyCode: op.totalCurrencyCode } : {})
+      },
+      policyOpts
+    );
+    return this.relayBuiltEnvelope({
+      to: op.to,
+      featureId: op.featureId,
+      built: built as unknown as { message: Record<string, unknown>; usedFallback: boolean; encodedByteLength: number; additionalNodes?: unknown[] },
+      fallbackText: op.orderTitle,
+      targetRedacted,
+      startMs,
+      ctx
+    });
+  }
+
   public async perform(request: ValidatedOperation, ctx: OperationContext): Promise<OperationResult> {
     const startMs = Date.now();
     const check = ValidatedOperationSchema.safeParse(request);
@@ -1019,10 +1335,29 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
 
     try {
       if (op.kind === 'send.text') {
-        payload = { text: op.text };
+        payload = {
+          text: op.text,
+          ...(op.mentions?.length ? { mentions: op.mentions } : {})
+        };
         if (op.quoteId) {
           sendOpts = { quoted: { key: { remoteJid: op.to, id: op.quoteId } } };
         }
+      } else if (op.kind === 'send.location') {
+        payload = {
+          location: {
+            degreesLatitude: op.latitude,
+            degreesLongitude: op.longitude,
+            ...(op.name ? { name: op.name } : {}),
+            ...(op.address ? { address: op.address } : {})
+          }
+        };
+      } else if (op.kind === 'send.contact') {
+        payload = {
+          contacts: {
+            displayName: op.displayName,
+            contacts: [{ vcard: op.vcard }]
+          }
+        };
       } else if (op.kind === 'send.edit') {
         payload = {
           text: op.newText,
@@ -1061,96 +1396,20 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
             caption: op.caption
           };
         }
-      } else if (op.kind === 'send.native_flow') {
-        const builderFn = this.engine.buildNativeFlowButtonsMessage;
-        if (!builderFn || !this.registry?.isEnabled('RICH-NATIVE-FLOW-BUTTONS')) {
-          if (!op.fallbackAllowed) {
-            return {
-              status: 'rejected-before-dispatch',
-              stage: 'build',
-              featureId: op.featureId,
-              latencyMs: Date.now() - startMs,
-              reasonCode: 'ERR_EXPERIMENTAL_OPT_IN_REQUIRED',
-              errorMessage: 'NativeFlow builder unsupported or not opted in; fallback disallowed',
-              evidence: { fallbackAllowed: false }
-            };
-          }
-          usedFallback = true;
-          const btnText = op.buttons.map((b) => `[${b.displayText}]`).join(' ');
-          payload = { text: `${op.bodyText}\n${btnText}` };
+      } else if (
+        op.kind === 'send.native_flow' ||
+        op.kind === 'send.carousel' ||
+        op.kind === 'send.ai_rich' ||
+        op.kind === 'send.event' ||
+        op.kind === 'send.keep_in_chat' ||
+        op.kind === 'send.order'
+      ) {
+        const mappedResult = await this.handleBuilderOperation(op, targetRedacted, startMs, ctx);
+        if ('payload' in mappedResult) {
+          usedFallback = mappedResult.usedFallback;
+          payload = mappedResult.payload;
         } else {
-          const built = builderFn(
-            {
-              body: op.bodyText,
-              buttons: op.buttons.map((b) => ({ type: 'reply', id: b.id, displayText: b.displayText }))
-            },
-            { registry: this.registry, fallback: op.fallbackAllowed ? 'text' : 'none' }
-          );
-          usedFallback = built.usedFallback;
-          if (built.usedFallback) {
-            payload = { text: built.message.conversation ?? op.bodyText };
-          } else if (
-            typeof this.activeSocket.relayMessage === 'function' &&
-            typeof this.engine.generateWAMessageFromContent === 'function'
-          ) {
-            const waMsg = this.engine.generateWAMessageFromContent(op.to, built.message as Record<string, unknown>, {
-              userJid: this.getSelfIdentity().jid ?? op.to
-            });
-            const relayMsgId = await this.activeSocket.relayMessage(
-              op.to,
-              (waMsg.message ?? built.message) as Record<string, unknown>,
-              { messageId: waMsg.key?.id }
-            );
-            const finalMsgId = waMsg.key?.id ?? relayMsgId;
-            if (!finalMsgId) {
-              return {
-                status: 'ambiguous',
-                stage: 'ambiguous',
-                usedFallback: false,
-                featureId: op.featureId,
-                latencyMs: Date.now() - startMs,
-                reasonCode: 'ERR_AMBIGUOUS_OUTCOME',
-                evidence: { targetRedacted, encodedBytes: built.encodedByteLength, relayedInteractive: true }
-              };
-            }
-            this.emit({
-              eventId: `sent:${finalMsgId}`,
-              correlationId: ctx.runId,
-              generationId: this.activeGeneration,
-              kind: 'message.sent',
-              timestampMs: Date.now(),
-              sessionId: this.sessionId,
-              chatJidRedacted: targetRedacted,
-              messageId: finalMsgId,
-              fromMe: true,
-              ackStatus: 'server_ack',
-              metadata: { featureId: op.featureId, usedFallback: false, realSocket: true, relayedInteractive: true }
-            });
-            return {
-              status: 'accepted',
-              stage: 'server_ack',
-              usedFallback: false,
-              featureId: op.featureId,
-              messageId: finalMsgId,
-              latencyMs: Date.now() - startMs,
-              evidence: {
-                targetRedacted,
-                usedFallback: false,
-                encodedBytes: built.encodedByteLength,
-                relayedInteractive: true
-              }
-            };
-          } else {
-            return {
-              status: 'failed',
-              stage: 'build',
-              featureId: op.featureId,
-              latencyMs: Date.now() - startMs,
-              reasonCode: 'ERR_VALIDATION_REJECTED',
-              errorMessage: 'Direct arbitrary proto relay disabled outside explicit relay support',
-              evidence: { encodedBytes: built.encodedByteLength }
-            };
-          }
+          return mappedResult;
         }
       } else {
         return {

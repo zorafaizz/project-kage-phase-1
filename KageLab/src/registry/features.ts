@@ -38,7 +38,7 @@ export function seedFeaturesFromPhase0Registry(
        implementation_status = excluded.implementation_status,
        exposure = excluded.exposure,
        offline_status = excluded.offline_status,
-       live_status = excluded.live_status,
+       live_status = CASE WHEN features.live_status = 'NOT_TESTED' THEN excluded.live_status ELSE features.live_status END,
        updated_at = excluded.updated_at`
   );
 
