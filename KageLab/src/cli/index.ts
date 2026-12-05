@@ -325,6 +325,52 @@ export async function runCli(argv: string[]): Promise<number> {
       }
     });
 
+  accountsCmd
+    .command('reset <alias>')
+    .description('Clear local session files for a single account alias and reset state to UNPROVISIONED')
+    .option('--confirm', 'Explicitly confirm deleting local session state for this alias')
+    .action((alias: string, opts) => {
+      if (!['wa-01', 'wa-02', 'wa-03', 'wa-04'].includes(alias)) {
+        exitCode = EXIT_INVALID_INPUT;
+        return;
+      }
+      if (!opts.confirm) {
+        process.stderr.write(`Refused: pass --confirm to reset session files for ${alias}.\n`);
+        exitCode = EXIT_POLICY_DENIED;
+        return;
+      }
+      const ctx = bootstrap(program.opts());
+      try {
+        const sessionsRoot = path.resolve(ctx.stateDir, 'sessions');
+        const targetSessionDir = path.resolve(sessionsRoot, alias);
+        if (!targetSessionDir.startsWith(`${sessionsRoot}${path.sep}`)) {
+          process.stderr.write(`Refused unsafe session path for ${alias}\n`);
+          exitCode = EXIT_INVALID_INPUT;
+          return;
+        }
+        fs.rmSync(targetSessionDir, { recursive: true, force: true });
+        ctx.db.db
+          .prepare(
+            "UPDATE accounts_aliases SET lifecycle_state = 'UNPROVISIONED', masked_identity = ?, updated_at = ? WHERE alias = ?"
+          )
+          .run(`${alias}:unlinked`, new Date().toISOString(), alias);
+        process.stdout.write(
+          `${JSON.stringify(
+            {
+              alias,
+              reset: true,
+              sessionCleared: true,
+              lifecycleState: 'UNPROVISIONED'
+            },
+            null,
+            2
+          )}\n`
+        );
+      } finally {
+        ctx.db.close();
+      }
+    });
+
   // Persistent controller & workers over UDS
   const ctrlCmd = program.command('controller').description('Manage local persistent KageLab controller');
   ctrlCmd.command('start').action(async () => {

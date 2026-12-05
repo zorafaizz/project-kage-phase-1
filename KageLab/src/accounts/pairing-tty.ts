@@ -194,32 +194,52 @@ export async function pairAccountInteractive(opts: TtyPairingOptions): Promise<{
       );
       await adapter.startForPairing(opCtx);
       await adapter.waitForConnected(opCtx);
-    } else {
-      await adapter.startForPairing(opCtx);
-      if (opts.method === 'code') {
-        const digits = (
-          await rl.question(`Enter E.164 digits (country+number, no '+') locally for ${opts.alias}: `)
-        ).replace(/\D/g, '');
-        if (digits.length < 8) {
-          return {
-            ok: false,
-            blocked: false,
-            alias: opts.alias,
-            reason: 'Invalid phone number digits entered locally.'
-          };
-        }
-        const code = await adapter.requestPairingCode(digits, opts.customCode);
-        const formatted = code.length === 8 ? `${code.slice(0, 4)}-${code.slice(4)}` : code;
-        process.stderr.write(
-          `\n[LOCAL OWNER TTY ONLY] Pairing Code for ${opts.alias}: ${formatted}\n` +
-            `[KageLab] Enter code on phone and wait for automatic 515 restart + connection completion...\n`
-        );
-      } else {
-        adapter.onQr((qr) => {
-          process.stderr.write(`\n[LOCAL OWNER TTY ONLY] Scan QR Payload for ${opts.alias}:\n${qr}\n`);
-        });
+    } else if (opts.method === 'code') {
+      const digits = (
+        await rl.question(`Enter E.164 digits (country+number, no '+') locally for ${opts.alias}: `)
+      ).replace(/\D/g, '');
+      if (digits.length < 8) {
+        return {
+          ok: false,
+          blocked: false,
+          alias: opts.alias,
+          reason: 'Invalid phone number digits entered locally.'
+        };
       }
 
+      let unsubQrReady: (() => void) | undefined;
+      let readyTimer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const qrReady = new Promise<void>((resolve) => {
+          unsubQrReady = adapter.onQr(() => resolve());
+        });
+        await adapter.startForPairing(opCtx);
+        const readyWait = adapter.waitForConnected(opCtx);
+        readyWait.catch(() => {});
+        const readyBudgetMs = Math.min(timeoutMs, 30_000);
+        const readyTimeout = new Promise<never>((_res, rej) => {
+          readyTimer = setTimeout(() => {
+            rej(new Error(`Socket did not reach pairing readiness within ${readyBudgetMs}ms`));
+          }, readyBudgetMs);
+        });
+        await Promise.race([qrReady, readyWait, readyTimeout]);
+      } finally {
+        if (readyTimer) clearTimeout(readyTimer);
+        unsubQrReady?.();
+      }
+
+      const code = await adapter.requestPairingCode(digits, opts.customCode);
+      const formatted = code.length === 8 ? `${code.slice(0, 4)}-${code.slice(4)}` : code;
+      process.stderr.write(
+        `\n[LOCAL OWNER TTY ONLY] Pairing Code for ${opts.alias}: ${formatted}\n` +
+          `[KageLab] Enter code on phone and wait for automatic 515 restart + connection completion...\n`
+      );
+      await adapter.waitForConnected(opCtx);
+    } else {
+      adapter.onQr((qr) => {
+        process.stderr.write(`\n[LOCAL OWNER TTY ONLY] Scan QR Payload for ${opts.alias}:\n${qr}\n`);
+      });
+      await adapter.startForPairing(opCtx);
       await adapter.waitForConnected(opCtx);
     }
 

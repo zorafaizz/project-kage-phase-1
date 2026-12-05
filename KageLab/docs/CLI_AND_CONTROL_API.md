@@ -13,7 +13,7 @@ Documented exit codes:
 Core subcommands:
 - `doctor --all --json`: checks Node runtime, UID isolation status, kill switch state, SQLite tables, recovers non-terminal interrupted runs, and verifies `KageMD` build + all 3 artifact SHA-256 digests.
 - `approval init|show|approve|revoke`: manages persistent owner approval manifest (`configuration/approval-manifest.json`).
-- `accounts setup --mode <hybrid|full>`, `accounts observer <alias>`, `accounts target <alias> <jid>`, `accounts pair <alias>`, `accounts resume <alias>`, `accounts status --json`.
+- `accounts setup --mode <hybrid|full>`, `accounts observer <alias>`, `accounts target <alias> <jid>`, `accounts pair <alias>`, `accounts resume <alias>`, `accounts reset <alias> --confirm`, `accounts status --json`.
 - `controller start|status|stop` and `workers start <alias> --engine <role> --mode <mock|live>`, `workers status --json`, `workers stop <alias>`.
 - `capabilities list --engine <candidate|stable|upstream> --json`
 - `scenarios list --mode <offline|mock|live> --json`
