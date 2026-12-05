@@ -240,6 +240,12 @@ export class KageLabDb {
         .prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (1, ?)')
         .run(new Date().toISOString());
     }
+
+    try {
+      this.db.exec('ALTER TABLE manual_reviews ADD COLUMN message_id TEXT');
+    } catch {
+      // Column already exists on upgraded SQLite DBs
+    }
   }
 
   public listTables(): string[] {

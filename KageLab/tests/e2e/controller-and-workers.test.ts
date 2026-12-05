@@ -42,7 +42,7 @@ describe('Persistent UDS Controller, Immutable Stager, Rate/Budget Enforcement &
     const w3 = await ctrl.startWorker({ alias: 'wa-03', engineRole: 'upstream', mode: 'mock' });
 
     expect(new Set([w1.workerPid, w2.workerPid, w3.workerPid]).size).toBe(3);
-    expect(w1.version).toBe('0.0.0-dev.3');
+    expect(w1.version).toBe('0.0.0-dev.4');
     expect(w2.version).toBe('0.0.0-dev.0');
     expect(w3.version).toBe('7.0.0-rc14');
 

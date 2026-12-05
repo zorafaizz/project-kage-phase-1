@@ -41,23 +41,28 @@ export function resolveWorkspaceBuildSpecs(
   workspaceRoot: string = path.resolve(import.meta.dirname, '../../..')
 ): Record<'candidate' | 'stable' | 'upstream', BuildArtifactSpec> {
   const stableTgz = path.join(workspaceRoot, 'artifacts/zobaileys-stable-0.0.0-dev.0.tgz');
+  const candidateDev4 = path.join(workspaceRoot, 'artifacts/zobaileys-candidate-0.0.0-dev.4.tgz');
   const candidateDev3 = path.join(workspaceRoot, 'artifacts/zobaileys-candidate-0.0.0-dev.3.tgz');
   const candidateDev2 = path.join(workspaceRoot, 'artifacts/zobaileys-candidate-0.0.0-dev.2.tgz');
   const candidateDev1 = path.join(workspaceRoot, 'artifacts/zobaileys-candidate-0.0.0-dev.1.tgz');
-  const candidateActual = fs.existsSync(candidateDev3)
-    ? candidateDev3
-    : fs.existsSync(candidateDev2)
-      ? candidateDev2
-      : fs.existsSync(candidateDev1)
-        ? candidateDev1
-        : stableTgz;
-  const candidateVer = fs.existsSync(candidateDev3)
-    ? '0.0.0-dev.3'
-    : fs.existsSync(candidateDev2)
-      ? '0.0.0-dev.2'
-      : fs.existsSync(candidateDev1)
-        ? '0.0.0-dev.1'
-        : '0.0.0-dev.0';
+  const candidateActual = fs.existsSync(candidateDev4)
+    ? candidateDev4
+    : fs.existsSync(candidateDev3)
+      ? candidateDev3
+      : fs.existsSync(candidateDev2)
+        ? candidateDev2
+        : fs.existsSync(candidateDev1)
+          ? candidateDev1
+          : stableTgz;
+  const candidateVer = fs.existsSync(candidateDev4)
+    ? '0.0.0-dev.4'
+    : fs.existsSync(candidateDev3)
+      ? '0.0.0-dev.3'
+      : fs.existsSync(candidateDev2)
+        ? '0.0.0-dev.2'
+        : fs.existsSync(candidateDev1)
+          ? '0.0.0-dev.1'
+          : '0.0.0-dev.0';
 
   const u01Tgz = path.join(workspaceRoot, 'artifacts/upstream-u01-bb0a87e032.tgz');
   const u01Fallback = path.join(workspaceRoot, 'ZoBaileys/lib/index.js');
@@ -78,11 +83,13 @@ export function resolveWorkspaceBuildSpecs(
     candidate: {
       engineRole: 'candidate',
       version: candidateVer,
-      gitCommit: fs.existsSync(candidateDev3)
-        ? '47979124b345ac41e19ebb8b4ac68a7afcf1820b'
-        : fs.existsSync(candidateDev2)
-          ? 'e08027ebbd08c63fe4e157d928df5fbb259984de'
-          : 'fef7fa628afd156111dfc9e6b73ea64e4c031dc8',
+      gitCommit: fs.existsSync(candidateDev4)
+        ? '620eec5c82090bea7fdfea093614aaf2cee8d3bc'
+        : fs.existsSync(candidateDev3)
+          ? '47979124b345ac41e19ebb8b4ac68a7afcf1820b'
+          : fs.existsSync(candidateDev2)
+            ? 'e08027ebbd08c63fe4e157d928df5fbb259984de'
+            : 'fef7fa628afd156111dfc9e6b73ea64e4c031dc8',
       artifactPath: candidateActual,
       digestSha256: candidateDigest
     },

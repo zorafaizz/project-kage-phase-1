@@ -37,6 +37,33 @@ function normalizeBareJid(jid: string | null | undefined): string | undefined {
   return `${localPart}${jid.slice(atIdx)}`;
 }
 
+const SYNTHETIC_1X1_PNG_B64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+const SYNTHETIC_1X1_WEBP_B64 = 'UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=';
+
+const REACTION_OUTCOME_MAP: Record<string, 'PASS' | 'PARTIAL' | 'FAIL'> = {
+  '✅': 'PASS',
+  '👍': 'PASS',
+  '👍🏻': 'PASS',
+  '👍🏼': 'PASS',
+  '👍🏽': 'PASS',
+  '👍🏾': 'PASS',
+  '👍🏿': 'PASS',
+  '👌': 'PASS',
+  '⚠️': 'PARTIAL',
+  '⚠': 'PARTIAL',
+  '🟡': 'PARTIAL',
+  '🤔': 'PARTIAL',
+  '❌': 'FAIL',
+  '👎': 'FAIL',
+  '👎🏻': 'FAIL',
+  '👎🏼': 'FAIL',
+  '👎🏽': 'FAIL',
+  '👎🏾': 'FAIL',
+  '👎🏿': 'FAIL',
+  '🚫': 'FAIL'
+};
+
 // Minimal valid Ogg/Opus header + tag + silent packet payload (~74B) for synthetic PTT tests
 const SYNTHETIC_OGG_OPUS_B64 = Buffer.concat([
   Buffer.from('OggS\x00\x02', 'binary'),
@@ -414,6 +441,70 @@ export class LiveMultiAccountLabService {
       }
     }
 
+    // Auto-verify pending wa-04 manual review when wa-04 reacts with ✅/👍 (PASS), ⚠️ (PARTIAL), or ❌/👎 (FAIL)
+    const rxReaction = (msg.message as { reactionMessage?: { text?: string | null; key?: { id?: string | null } | null } } | null | undefined)
+      ?.reactionMessage;
+    const rxEmoji = typeof rxReaction?.text === 'string' ? rxReaction.text.trim() : '';
+    const rxTargetMsgId = typeof rxReaction?.key?.id === 'string' ? rxReaction.key.id : '';
+    const mappedOutcome = rxEmoji && rxTargetMsgId ? REACTION_OUTCOME_MAP[rxEmoji] : undefined;
+    if (mappedOutcome && !msg.key?.fromMe) {
+      const targetsMap = this.opts.approvals.loadAllTargets();
+      const botIds = new Set<string>();
+      for (const a of ['wa-01', 'wa-02', 'wa-03'] as const) {
+        const mapped = normalizeBareJid(targetsMap[a]);
+        if (mapped) botIds.add(mapped);
+        const w = this.workers.get(a);
+        if (w) {
+          const id = w.adapter.getSelfIdentity();
+          const j = normalizeBareJid(id.jid);
+          const l = normalizeBareJid(id.lid);
+          if (j) botIds.add(j);
+          if (l) botIds.add(l);
+        }
+      }
+      const reactorJid = normalizeBareJid(msg.key?.participant ?? msg.key?.remoteJid);
+      if (!reactorJid || !botIds.has(reactorJid)) {
+        let pendingRow = this.opts.db.db
+          .prepare(
+            `SELECT ticket_id, case_id FROM manual_reviews
+             WHERE message_id = ? AND status = 'PENDING_OWNER_OBSERVATION'
+             ORDER BY created_at DESC LIMIT 1`
+          )
+          .get(rxTargetMsgId) as { ticket_id: string; case_id: string } | undefined;
+
+        if (!pendingRow) {
+          const corr = this.correlations.get(rxTargetMsgId);
+          if (corr?.runId) {
+            pendingRow = this.opts.db.db
+              .prepare(
+                `SELECT ticket_id, case_id FROM manual_reviews
+                 WHERE run_id = ? AND status = 'PENDING_OWNER_OBSERVATION'
+                 ORDER BY created_at DESC LIMIT 1`
+              )
+              .get(corr.runId) as { ticket_id: string; case_id: string } | undefined;
+          }
+        }
+
+        if (pendingRow) {
+          const submitted = this.submitManualReview({
+            ticketId: pendingRow.ticket_id,
+            observedOutcome: mappedOutcome,
+            clientPlatform: 'wa-04 Reaction Auto-Verdict',
+            notes: `Auto-verified via WA emoji (${rxEmoji})`
+          });
+          if (submitted.ok) {
+            this.opts.emitEvent({
+              category: 'runs',
+              type: 'live.review.auto_verified',
+              alias: 'wa-04',
+              message: `Auto-verified ${pendingRow.case_id} (${pendingRow.ticket_id}) as ${mappedOutcome} via WA reaction ${rxEmoji}`,
+              data: { ticketId: pendingRow.ticket_id, caseId: pendingRow.case_id, observedOutcome: mappedOutcome, emoji: rxEmoji }
+            });
+          }
+        }
+      }
+    }
+
     this.opts.emitEvent({
       category: 'proto',
       type: 'live.message.detected',
@@ -742,14 +833,25 @@ export class LiveMultiAccountLabService {
   private findTargetMessageForScenario(scenarioId: string, senderAlias: LiveWorkerAlias, explicitId?: string): string | null {
     if (explicitId?.trim()) return explicitId.trim();
     const orderedIds = [...this.correlationOrder].reverse();
+    if (scenarioId === 'MSG-EDIT-001' || scenarioId === 'MSG-DELETE-001') {
+      for (const id of orderedIds) {
+        const entry = this.correlations.get(id);
+        if (!entry || entry.deleted) continue;
+        if (entry.senderAlias === senderAlias) return entry.messageId;
+      }
+      return null;
+    }
+
+    // Prefer visible text/rich-card/image messages over interactive/protocol frames when pinning, keeping, quoting, or reacting
+    const PREFERRED_TARGET_SCENARIOS = new Set(['MSG-TEXT-001', 'MSG-QUOTE-001', 'MSG-MENTION-001', 'MSG-RICH-CARD-001', 'MED-IMAGE-001']);
     for (const id of orderedIds) {
       const entry = this.correlations.get(id);
       if (!entry || entry.deleted) continue;
-      if (scenarioId === 'MSG-EDIT-001' || scenarioId === 'MSG-DELETE-001') {
-        if (entry.senderAlias === senderAlias) return entry.messageId;
-      } else {
-        return entry.messageId;
-      }
+      if (PREFERRED_TARGET_SCENARIOS.has(entry.scenarioId)) return entry.messageId;
+    }
+    for (const id of orderedIds) {
+      const entry = this.correlations.get(id);
+      if (entry && !entry.deleted) return entry.messageId;
     }
     return null;
   }
@@ -898,6 +1000,20 @@ export class LiveMultiAccountLabService {
             ]
           }
         };
+      } else if (scenario.operation.modeVariant === 'cta_call') {
+        opPayload = {
+          kind: 'send.native_flow',
+          to: targetJid,
+          headerTitle: 'ZoBaileys NativeFlow CTA',
+          bodyText: `${scenario.operation.bodyText} (${params.from}/${worker.engineRole})`,
+          footer: 'Project KAGE Lab',
+          fallbackAllowed: false,
+          buttons: [
+            { type: 'call', id: 'kage-call-1', displayText: 'Call Lab Test', phoneNumber: '+628000000000' },
+            { type: 'location', id: 'kage-loc-1', displayText: 'Share Location' },
+            { type: 'reply', id: 'kage-cta-ok', displayText: 'Confirm CTA' }
+          ]
+        };
       } else {
         opPayload = {
           kind: 'send.native_flow',
@@ -918,6 +1034,7 @@ export class LiveMultiAccountLabService {
         kind: 'send.carousel',
         to: targetJid,
         bodyText: `${scenario.operation.bodyText} (${params.from}/${worker.engineRole})`,
+        cardImageBase64: SYNTHETIC_1X1_PNG_B64,
         fallbackAllowed: false,
         cards: [
           {
@@ -976,6 +1093,8 @@ export class LiveMultiAccountLabService {
         kind: 'send.keep_in_chat',
         to: targetJid,
         targetMessageId: resolvedTargetMsgId!,
+        targetFromMe: targetCorrelation ? targetCorrelation.senderAlias === params.from : true,
+        ...(resolvedTargetParticipant ? { targetParticipant: resolvedTargetParticipant } : {}),
         keep: scenario.operation.keep
       };
     } else if (scenario.operation.kind === 'send.order') {
@@ -990,8 +1109,6 @@ export class LiveMultiAccountLabService {
         fallbackAllowed: false
       };
     } else if (scenario.operation.kind === 'send.media') {
-      const SYNTHETIC_1X1_PNG_B64 =
-        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
       if (scenario.operation.mediaKind === 'image') {
         opPayload = {
           kind: 'send.media',
@@ -1045,6 +1162,33 @@ export class LiveMultiAccountLabService {
         to: targetJid,
         dataBase64: SYNTHETIC_OGG_OPUS_B64,
         seconds: scenario.operation.seconds
+      };
+    } else if (scenario.operation.kind === 'send.sticker') {
+      opPayload = {
+        kind: 'send.sticker',
+        to: targetJid,
+        dataBase64: SYNTHETIC_1X1_WEBP_B64,
+        isAnimated: scenario.operation.isAnimated
+      };
+    } else if (scenario.operation.kind === 'send.view_once') {
+      opPayload = {
+        kind: 'send.view_once',
+        to: targetJid,
+        mediaKind: 'image',
+        mimeType: 'image/png',
+        dataBase64: SYNTHETIC_1X1_PNG_B64,
+        caption: `${scenario.operation.caption ?? '[SYNTHETIC] ViewOnce Photo'} (${params.from})`
+      };
+    } else if (scenario.operation.kind === 'send.album') {
+      opPayload = {
+        kind: 'send.album',
+        to: targetJid,
+        items: Array.from({ length: scenario.operation.itemCount }, (_v, idx) => ({
+          mediaKind: 'image',
+          mimeType: 'image/png',
+          dataBase64: SYNTHETIC_1X1_PNG_B64,
+          caption: `[SYNTHETIC] Album item ${idx + 1} (${params.from})`
+        }))
       };
     } else if (scenario.operation.kind === 'send.reaction') {
       opPayload = {
@@ -1139,10 +1283,10 @@ export class LiveMultiAccountLabService {
       const mrNow = new Date().toISOString();
       this.opts.db.db
         .prepare(
-          `INSERT INTO manual_reviews (ticket_id, run_id, case_id, observer_alias, status, created_at, updated_at)
-           VALUES (?, ?, ?, 'wa-04', 'PENDING_OWNER_OBSERVATION', ?, ?)`
+          `INSERT INTO manual_reviews (ticket_id, run_id, case_id, observer_alias, status, message_id, created_at, updated_at)
+           VALUES (?, ?, ?, 'wa-04', 'PENDING_OWNER_OBSERVATION', ?, ?, ?)`
         )
-        .run(manualTicketId, runId, scenario.id, mrNow, mrNow);
+        .run(manualTicketId, runId, scenario.id, res.messageId ?? null, mrNow, mrNow);
     }
 
     const assertions = [
@@ -1320,11 +1464,18 @@ export class LiveMultiAccountLabService {
     const stepDelayMs = params.perStepDelayMs ?? this.compareSpacingMs;
     const minIntervalMs = this.opts.approvals.loadManifest().limits.minIntervalMs;
 
-    const CANDIDATE_V3_ONLY_SCENARIOS = new Set(['MSG-PIN-001', 'MSG-RICH-CARD-001']);
+    const CANDIDATE_V3_ONLY_SCENARIOS = new Set([
+      'MSG-PIN-001',
+      'MSG-RICH-CARD-001',
+      'RICH-CAROUSEL-001',
+      'MED-STICKER-001',
+      'MED-VIEWONCE-001',
+      'MED-ALBUM-001',
+      'RICH-CTA-CALL-001'
+    ]);
     const ZOB_EXTENSION_SCENARIOS = new Set([
       'RICH-NF-001',
       'RICH-LIST-001',
-      'RICH-CAROUSEL-001',
       'RICH-AI-001',
       'BIZ-ORDER-001',
       'MSG-EVENT-001',
@@ -1454,9 +1605,53 @@ export class LiveMultiAccountLabService {
   }
 
   public listManualReviews(): Array<Record<string, unknown>> {
-    return this.opts.db.db
-      .prepare('SELECT ticket_id, run_id, case_id, observer_alias, status, observed_outcome, client_platform, notes, created_at, updated_at FROM manual_reviews ORDER BY created_at DESC, rowid DESC LIMIT 25')
+    const rows = this.opts.db.db
+      .prepare(
+        `SELECT mr.ticket_id, mr.run_id, mr.case_id, mr.observer_alias, mr.status, mr.observed_outcome,
+                mr.client_platform, mr.notes, mr.message_id, mr.created_at, mr.updated_at,
+                r.engine_role
+         FROM manual_reviews mr
+         LEFT JOIN runs r ON r.run_id = mr.run_id
+         ORDER BY CASE WHEN mr.status = 'PENDING_OWNER_OBSERVATION' THEN 0 ELSE 1 END, mr.created_at DESC, mr.rowid DESC
+         LIMIT 30`
+      )
       .all() as Array<Record<string, unknown>>;
+
+    return rows.map((row) => {
+      const sc = BUILTIN_SCENARIOS.find((s) => s.id === row.case_id);
+      return {
+        ...row,
+        title: sc?.title ?? String(row.case_id ?? ''),
+        lookFor: sc?.lookFor ?? null,
+        expectedVisual: sc?.expectedVisual ?? null
+      };
+    });
+  }
+
+  public submitBulkManualReviews(params: {
+    ticketIds: readonly string[];
+    observedOutcome: 'PASS' | 'FAIL' | 'PARTIAL' | 'INCONCLUSIVE';
+    clientPlatform: string;
+    notes?: string;
+  }): { ok: boolean; statusCode: number; updatedCount: number; reviews: Array<Record<string, unknown>> } {
+    const reviews: Array<Record<string, unknown>> = [];
+    for (const ticketId of params.ticketIds) {
+      const out = this.submitManualReview({
+        ticketId,
+        observedOutcome: params.observedOutcome,
+        clientPlatform: params.clientPlatform,
+        notes: params.notes
+      });
+      if (out.ok && out.review) {
+        reviews.push(out.review);
+      }
+    }
+    return {
+      ok: true,
+      statusCode: 200,
+      updatedCount: reviews.length,
+      reviews
+    };
   }
 
   public submitManualReview(params: {

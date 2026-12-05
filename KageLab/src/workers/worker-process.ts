@@ -18,7 +18,7 @@ const WorkerAdmissionSchema = z.object({
   targetAlias: z.enum(['wa-01', 'wa-02', 'wa-03', 'wa-04', 'test-group-01']),
   operation: z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('send.text'), text: z.string().min(1).max(512), mentionsLabPeers: z.boolean().optional() }),
-    z.object({ kind: z.literal('send.native_flow'), bodyText: z.string().min(1).max(256), modeVariant: z.enum(['buttons', 'list']).optional() }),
+    z.object({ kind: z.literal('send.native_flow'), bodyText: z.string().min(1).max(256), modeVariant: z.enum(['buttons', 'list', 'cta_call']).optional() }),
     z.object({
       kind: z.literal('send.poll'),
       name: z.string().min(1),
@@ -49,6 +49,9 @@ const WorkerAdmissionSchema = z.object({
       isForwarded: z.boolean().optional()
     }),
     z.object({ kind: z.literal('send.voice_note'), seconds: z.number().int().min(1).max(60).default(2) }),
+    z.object({ kind: z.literal('send.sticker'), isAnimated: z.boolean().default(false) }),
+    z.object({ kind: z.literal('send.view_once'), caption: z.string().max(512).optional() }),
+    z.object({ kind: z.literal('send.album'), itemCount: z.number().int().min(2).max(5).default(2) }),
     z.object({ kind: z.literal('group.metadata') }),
     z.object({ kind: z.literal('health.ping') })
   ])

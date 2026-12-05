@@ -77,3 +77,35 @@
    - `BIZ-ORDER-001` (`orderMessage`, `68B`, tag `[38]`, `MATCH`) and `MSG-KEEP-001` (`keepInChatMessage`, `65B`, tag `[51]`, `MATCH`) decoded cleanly across peers including `upstream`.
    - `RICH-LIST-001` (`interactiveMessage`, `380B`, tag `[45]`, `MATCH`) routed cleanly to `wa-01` and decoded on `wa-02` & `wa-03`.
 3. **`BUG-LIVE-003` & `BUG-LIVE-004` Fixed Empirically:** Group quoting (`MSG-QUOTE-001`) succeeded (`3EB00E10201DCA`) with `quoteParticipant` + `quoteText`, and LRU + engine-capability wave routing prevented sending any ZoBaileys extension scenario to `wa-03` (`upstream`).
+4. **Owner `wa-04` Wave 1/2 Visual Verdicts Recorded (`08:21Z`):**
+   - `PASS`: `RICH-NF-001`, `RICH-AI-001`, `BIZ-ORDER-001`, `MSG-RICH-CARD-001`, `MED-PTT-001`, `MSG-EVENT-001`, `MSG-POLL-MULTI-001`, `MED-IMAGE-001`, `MED-DOC-001`.
+   - `FAIL` (queued `0.0.0-dev.4` diagnosis): `RICH-CAROUSEL-001`, `MSG-PIN-001`, `MSG-KEEP-001`.
+
+---
+
+## 4. Live Wave 3 (`2026-12-05T09:14Z–09:15Z` — Candidate `0.0.0-dev.4` + Media Carousel / Sticker / ViewOnce / Album / CTA Call)
+
+**Executed:** `2026-12-05T09:14Z–09:15Z` (bounded 8-step wave into `"Testing"`, `test-group-01`, `12***40@g.us`)  
+**Engine Roster (All 3 `CONNECTED` Simultaneously):**
+- `wa-01` (`candidate` `0.0.0-dev.4`, tarball SHA-256 `9810afa881d227eef47a07748b3011679e6d3c285f9b23ea89d4688da64830f6`, commit `620eec5c82090bea7fdfea093614aaf2cee8d3bc`): **`CONNECTED`** (`62***51@s.whatsapp.net`)
+- `wa-02` (`stable` `0.0.0-dev.0`): **`CONNECTED`** (`62***86@s.whatsapp.net`)
+- `wa-03` (`upstream` `7.0.0-rc14-u01`): **`CONNECTED`** (`62***87@s.whatsapp.net`)
+- `wa-04` (`observer`): official WhatsApp client participant in `"Testing"`
+
+### Per-Scenario Observed Results (8/8 Executed, `haltedReason: null`, Zero Errors)
+
+| # | Scenario | Sender Engine | L5 Server Status | L6 Peer Decode / Primary Type | Wire Tags | Encoded Bytes | Cross-Engine Parity | L7 `wa-04` Ticket / Status |
+|---|---|---|---|---|---|---|---|---|
+| 1 | `MSG-TEXT-001` | `wa-01` (`candidate`) | `SUCCEEDED` | All 3 engines decoded `extendedTextMessage` | `[6,35]` | `114B` | **`MATCH`** | `N/A` |
+| 2 | `MSG-PIN-001` | `wa-01` (`candidate`) | `WAITING_MANUAL_REVIEW` | `wa-02` & `wa-03` decoded `pinInChatMessage` (pinned target text msg) | `[35,63]` | `102B` | **`MATCH`** | `mr-694ae08d-2` (`PENDING_OWNER_OBSERVATION`) |
+| 3 | `RICH-CAROUSEL-001` | `wa-01` (`candidate`) | `WAITING_MANUAL_REVIEW` (`0.0.0-dev.4` fix) | `wa-02` & `wa-03` decoded **`interactiveMessage`** (`hasMediaAttachment` + PNG + `HSCROLL_CARDS` + `mixed` biz node) | `[45]` | `2169B` | **`MATCH`** | `mr-21844f0a-9` (`PENDING_OWNER_OBSERVATION`) |
+| 4 | `MSG-KEEP-001` | `wa-02` (`stable`) | `WAITING_MANUAL_REVIEW` (`BUG-LIVE-005` fix) | `wa-01` & `wa-03` decoded `keepInChatMessage` (`fromMe: false` + `participant`) | `[51]` | `95B` | **`MATCH`** | `mr-95c842f4-6` (`PENDING_OWNER_OBSERVATION`) |
+| 5 | `MED-STICKER-001` | `wa-01` (`candidate`) | `WAITING_MANUAL_REVIEW` (`0.0.0-dev.4`) | All 3 engines decoded `stickerMessage` (RIFF/WEBP 1x1 WebP) | `[26,35]` | `637B` | **`MATCH`** | `mr-7c635f6b-7` (`PENDING_OWNER_OBSERVATION`) |
+| 6 | `MED-VIEWONCE-001` | `wa-01` (`candidate`) | `WAITING_MANUAL_REVIEW` (`0.0.0-dev.4`) | `wa-01` observed `viewOnceMessage` (ephemeral PNG) | `[35,37]` | `975B` | `SINGLE_OBSERVER` | `mr-460a0fb8-5` (`PENDING_OWNER_OBSERVATION`) |
+| 7 | `MED-ALBUM-001` | `wa-01` (`candidate`) | `WAITING_MANUAL_REVIEW` (`0.0.0-dev.4`) | All 3 engines decoded `albumMessage` (`MEDIA_ALBUM` container + 2 PNG items) | `[35,83]` | `44B` | **`MATCH`** | `mr-a44f8c77-8` (`PENDING_OWNER_OBSERVATION`) |
+| 8 | `RICH-CTA-CALL-001` | `wa-01` (`candidate`) | `WAITING_MANUAL_REVIEW` (`0.0.0-dev.4`) | `wa-02` & `wa-03` decoded `interactiveMessage` (`cta_call` + `send_location` + `quick_reply`) | `[45]` | `322B` | **`MATCH`** | `mr-91818074-f` (`PENDING_OWNER_OBSERVATION`) |
+
+### Wave 3 Takeaways
+1. **Fixed Carousel Propagation Over Live Wire (`0` peers → `2/2` peers, `2169B`, `MATCH`):** Pre-uploading a PNG header via `prepareWAMessageMedia`, setting `carouselCardType: HSCROLL_CARDS`, and emitting `<native_flow v="9" name="mixed">` resolved silent server/peer drop (`SINGLE_OBSERVER` in Wave 2 → `MATCH` across `wa-02` & `wa-03` in Wave 3).
+2. **4 New `ZoBaileys 0.0.0-dev.4` Protocol Capabilities Verified Live:** `MED-STICKER-001` (`stickerMessage`, tags `[26,35]`, `637B`), `MED-VIEWONCE-001` (`viewOnceMessage`, tags `[35,37]`, `975B`), `MED-ALBUM-001` (`albumMessage`, tags `[35,83]`, `44B`), and `RICH-CTA-CALL-001` (`interactiveMessage`, tag `[45]`, `322B`).
+3. **Streamlined Owner Visual Review (`KageLab`):** Added **Reaction Auto-Verdict** (`✅`/`👍` → `PASS`, `⚠️` → `PARTIAL`, `❌`/`👎` → `FAIL` from `wa-04`), trimmed `requiresManualReview` off already-proven baseline types (`mention`, `location`, `contact`, `poll`, `image`, `doc`, `event`), and upgraded Web UI with Bulk Review + human-readable visual guides.

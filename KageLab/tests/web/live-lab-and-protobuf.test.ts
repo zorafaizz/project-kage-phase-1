@@ -227,6 +227,12 @@ class FakeLiveWorkerAdapter implements LiveWorkerAdapter {
       messageObj = { extendedTextMessage: { text: String(request.text ?? ''), contextInfo: { externalAdReply: { title: String(request.title ?? '') } } } };
     } else if (kind === 'send.voice_note') {
       messageObj = { audioMessage: { mimetype: 'audio/ogg; codecs=opus', ptt: true, seconds: Number(request.seconds ?? 2) } };
+    } else if (kind === 'send.sticker') {
+      messageObj = { stickerMessage: { mimetype: 'image/webp' } };
+    } else if (kind === 'send.view_once') {
+      messageObj = { viewOnceMessage: { message: { imageMessage: { mimetype: 'image/png' } } } };
+    } else if (kind === 'send.album') {
+      messageObj = { albumMessage: { expectedImageCount: 2 } };
     } else if (kind === 'send.edit' || kind === 'send.delete') {
       messageObj = { protocolMessage: { type: kind === 'send.edit' ? 14 : 0, key: { id: String(request.targetMessageId ?? '') } } };
     }
@@ -482,12 +488,30 @@ describe('Live Multi-Account Lab, Shared Group, and ZPIL Protobuf Inspector', ()
       tmpDb.close();
     };
 
-    for (const sc of ['MSG-EDIT-001', 'MSG-KEEP-001', 'MSG-PIN-001', 'MSG-RICH-CARD-001', 'MED-PTT-001', 'RICH-LIST-001', 'RICH-CAROUSEL-001', 'RICH-AI-001', 'BIZ-ORDER-001', 'MED-IMAGE-001', 'MED-DOC-001', 'GRP-META-001', 'MSG-POLL-001', 'RICH-NF-001', 'MSG-DELETE-001']) {
+    for (const [sc, fromAlias] of [
+      ['MSG-EDIT-001', 'wa-01'],
+      ['MSG-KEEP-001', 'wa-01'],
+      ['MSG-PIN-001', 'wa-01'],
+      ['MSG-RICH-CARD-001', 'wa-01'],
+      ['MED-PTT-001', 'wa-02'],
+      ['MED-STICKER-001', 'wa-02'],
+      ['MED-VIEWONCE-001', 'wa-02'],
+      ['MED-ALBUM-001', 'wa-01'],
+      ['RICH-CTA-CALL-001', 'wa-01'],
+      ['RICH-LIST-001', 'wa-02'],
+      ['RICH-CAROUSEL-001', 'wa-01'],
+      ['RICH-AI-001', 'wa-02'],
+      ['BIZ-ORDER-001', 'wa-02'],
+      ['MED-IMAGE-001', 'wa-03'],
+      ['GRP-META-001', 'wa-01'],
+      ['RICH-NF-001', 'wa-01'],
+      ['MSG-DELETE-001', 'wa-01']
+    ] as const) {
       resetCooldown();
       const r = await fetch(`${url}/api/live/execute`, {
         method: 'POST',
         headers,
-        body: JSON.stringify({ scenarioId: sc, from: 'wa-01', to: 'test-group-01' })
+        body: JSON.stringify({ scenarioId: sc, from: fromAlias, to: 'test-group-01' })
       });
       expect(r.status).toBe(200);
     }
@@ -546,29 +570,96 @@ describe('Live Multi-Account Lab, Shared Group, and ZPIL Protobuf Inspector', ()
     expect(preservedRow?.live_status).toBe('DELIVERED_CROSS_ENGINE');
     checkDb.close();
 
-    // 7. Submit wa-04 observer manual review for MSG-POLL-001 ticket
+    // 7. Submit wa-04 observer manual review for RICH-NF-001 ticket + test Reaction Auto-Verdict & Bulk Review
     const liveStateRes = await fetch(`${url}/api/live/state`, { headers: { cookie } });
     const liveState = (await liveStateRes.json()) as {
-      manualReviews: Array<{ ticket_id: string; case_id: string; status: string }>;
+      manualReviews: Array<{
+        ticket_id: string;
+        case_id: string;
+        status: string;
+        observed_outcome: string | null;
+        message_id: string | null;
+        engine_role: string | null;
+        title?: string;
+        lookFor?: string | null;
+        expectedVisual?: string | null;
+      }>;
       targets: Record<string, { maskedJid: string }>;
       featureScorecard: Array<{ scenarioId: string; lastStatus: string }>;
     };
     expect(liveState.targets['wa-04']?.maskedJid).toContain('***');
     expect(liveState.featureScorecard.some((s) => s.scenarioId === 'RICH-CAROUSEL-001' && s.lastStatus === 'WAITING_MANUAL_REVIEW')).toBe(true);
-    const pollTicket = liveState.manualReviews.find((t) => t.case_id === 'MSG-POLL-001');
-    expect(pollTicket?.status).toBe('PENDING_OWNER_OBSERVATION');
+    const nfTicket = liveState.manualReviews.find((t) => t.case_id === 'RICH-NF-001');
+    expect(nfTicket?.status).toBe('PENDING_OWNER_OBSERVATION');
+    expect(nfTicket?.title).toContain('NativeFlow');
+    expect(nfTicket?.lookFor).toBeTruthy();
+    expect(nfTicket?.expectedVisual).toBeTruthy();
+    expect(nfTicket?.message_id).toBeTruthy();
+    expect(nfTicket?.engine_role).toBe('candidate');
 
     const submitRev = await fetch(`${url}/api/live/reviews/submit`, {
       method: 'POST',
       headers,
       body: JSON.stringify({
-        ticketId: pollTicket!.ticket_id,
+        ticketId: nfTicket!.ticket_id,
         observedOutcome: 'PASS',
         clientPlatform: 'Android Official WA',
-        notes: 'Poll rendered cleanly on wa-04'
+        notes: 'Buttons rendered cleanly on wa-04'
       })
     });
     expect(submitRev.status).toBe(200);
+
+    // 7b. Reaction Auto-Verdict: bot reaction ignored, wa-04 reaction marks MED-STICKER-001 REVIEWED_PASS
+    const stickerTicket = liveState.manualReviews.find((t) => t.case_id === 'MED-STICKER-001');
+    expect(stickerTicket?.message_id).toBeTruthy();
+    bus.adapters.get('wa-01')?.emitRaw(
+      {
+        key: { id: 'BOT_RX_1', remoteJid: bus.createdGroups[0]!.id, fromMe: false, participant: '628000000002@s.whatsapp.net' },
+        message: { reactionMessage: { text: '👍', key: { id: stickerTicket!.message_id!, remoteJid: bus.createdGroups[0]!.id } } }
+      },
+      'notify'
+    );
+    await new Promise((r) => setTimeout(r, 80));
+    const afterBotState = (await (await fetch(`${url}/api/live/state`, { headers: { cookie } })).json()) as {
+      manualReviews: Array<{ ticket_id: string; status: string }>;
+    };
+    expect(afterBotState.manualReviews.find((t) => t.ticket_id === stickerTicket!.ticket_id)?.status).toBe('PENDING_OWNER_OBSERVATION');
+
+    bus.adapters.get('wa-01')?.emitRaw(
+      {
+        key: { id: 'WA04_RX_1', remoteJid: bus.createdGroups[0]!.id, fromMe: false, participant: '628000000004@s.whatsapp.net' },
+        message: { reactionMessage: { text: '✅', key: { id: stickerTicket!.message_id!, remoteJid: bus.createdGroups[0]!.id } } }
+      },
+      'notify'
+    );
+    await vi.waitFor(async () => {
+      const s2 = (await (await fetch(`${url}/api/live/state`, { headers: { cookie } })).json()) as {
+        manualReviews: Array<{ ticket_id: string; status: string; observed_outcome: string | null }>;
+      };
+      const row = s2.manualReviews.find((t) => t.ticket_id === stickerTicket!.ticket_id);
+      expect(row?.status).toBe('REVIEWED_PASS');
+      expect(row?.observed_outcome).toBe('PASS');
+    });
+
+    // 7c. Bulk Manual Review endpoint updates multiple pending tickets at once
+    const voTicket = liveState.manualReviews.find((t) => t.case_id === 'MED-VIEWONCE-001');
+    const albTicket = liveState.manualReviews.find((t) => t.case_id === 'MED-ALBUM-001');
+    expect(voTicket?.ticket_id).toBeTruthy();
+    expect(albTicket?.ticket_id).toBeTruthy();
+    const bulkRes = await fetch(`${url}/api/live/reviews/bulk`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        ticketIds: [voTicket!.ticket_id, albTicket!.ticket_id],
+        observedOutcome: 'PASS',
+        clientPlatform: 'Android Official WA',
+        notes: 'Verified in bulk'
+      })
+    });
+    expect(bulkRes.status).toBe(200);
+    const bulkJson = (await bulkRes.json()) as { ok: boolean; updatedCount: number };
+    expect(bulkJson.ok).toBe(true);
+    expect(bulkJson.updatedCount).toBe(2);
 
     // 8. Emergency stop halts all live workers immediately
     const stopAll = await fetch(`${url}/api/emergency-stop`, {

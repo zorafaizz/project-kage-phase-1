@@ -720,6 +720,24 @@ export class KageLabWebServer {
       return;
     }
 
+    if (pathname === '/api/live/reviews/bulk') {
+      const parsed = z
+        .object({
+          ticketIds: z.array(z.string().min(3).max(64)).min(1).max(30),
+          observedOutcome: z.enum(['PASS', 'FAIL', 'PARTIAL', 'INCONCLUSIVE']),
+          clientPlatform: z.string().min(1).max(64),
+          notes: z.string().max(300).optional()
+        })
+        .safeParse(body);
+      if (!parsed.success) {
+        sendJson(res, 400, { error: 'Invalid bulk review payload' });
+        return;
+      }
+      const out = this.liveLab.submitBulkManualReviews(parsed.data);
+      sendJson(res, out.statusCode, out);
+      return;
+    }
+
     if (pathname === '/api/emergency-stop') {
       const reason = typeof body.reason === 'string' && body.reason.trim() ? body.reason.trim().slice(0, 120) : 'web-emergency-stop';
       const stopId = this.db.activateKillSwitch('web', reason);

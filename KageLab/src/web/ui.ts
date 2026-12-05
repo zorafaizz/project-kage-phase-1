@@ -886,16 +886,105 @@ export const CONTROL_CENTER_JS = `
   function renderManualReviews(reviews) {
     const box = $('manual-reviews-list');
     clearNode(box);
+    box.appendChild(
+      el(
+        'div',
+        { className: 'alert-box', style: 'margin-bottom:8px;padding:8px 10px;background:var(--bg-soft);' },
+        'Tip Anti-Capek: Langsung react emoji di chat WA grup Testing — 👍 / ✅ = PASS, ⚠️ = PARTIAL, ❌ / 👎 = FAIL — atau centang beberapa tiket di bawah lalu klik Bulk!'
+      )
+    );
+
     if (!reviews || reviews.length === 0) {
-      box.appendChild(el('div', { className: 'account-meta' }, 'No pending wa-04 visual reviews yet. Run MSG-POLL-001 or RICH-NF-001 live to generate a review ticket.'));
+      box.appendChild(el('div', { className: 'account-meta' }, 'Belum ada antrean review manual wa-04.'));
       return;
     }
-    for (const r of reviews.slice(0, 6)) {
+
+    const pending = reviews.filter((r) => r.status === 'PENDING_OWNER_OBSERVATION');
+    const selectedIds = new Set();
+
+    if (pending.length > 0) {
+      const bar = el('div', { className: 'live-controls-row', style: 'margin-bottom:8px;flex-wrap:wrap;gap:6px;' });
+      const selAllChk = el('input', { type: 'checkbox' });
+      const selAllLbl = el('label', { className: 'badge', style: 'cursor:pointer;' });
+      selAllLbl.appendChild(selAllChk);
+      selAllLbl.appendChild(el('span', null, ' Pilih Semua Pending (' + pending.length + ')'));
+
+      const bulkPlat = el('select', { className: 'brutal-select', style: 'width:auto;padding:5px;' });
+      for (const p of ['Android Official WA', 'iOS Official WA', 'WA Web']) {
+        bulkPlat.appendChild(el('option', { value: p }, p));
+      }
+      const bulkNotes = el('input', {
+        className: 'brutal-input',
+        type: 'text',
+        maxlength: '200',
+        placeholder: 'Catatan opsional (tanpa popup)',
+        style: 'max-width:220px;padding:5px;'
+      });
+
+      bar.appendChild(selAllLbl);
+      bar.appendChild(bulkPlat);
+      bar.appendChild(bulkNotes);
+
+      const applyBulk = async (outcome) => {
+        const ids = Array.from(selectedIds);
+        if (ids.length === 0) return;
+        await api('/api/live/reviews/bulk', 'POST', {
+          ticketIds: ids,
+          observedOutcome: outcome,
+          clientPlatform: bulkPlat.value,
+          notes: bulkNotes.value || ''
+        });
+        await refreshState();
+      };
+
+      for (const outcome of ['PASS', 'PARTIAL', 'FAIL']) {
+        const cls = outcome === 'PASS' ? 'btn-mint' : outcome === 'FAIL' ? 'btn-coral' : 'btn-yellow';
+        const bBtn = el('button', { className: 'brutal-btn btn-sm ' + cls, type: 'button' }, 'BULK ' + outcome);
+        bBtn.addEventListener('click', () => void applyBulk(outcome));
+        bar.appendChild(bBtn);
+      }
+
+      selAllChk.addEventListener('change', () => {
+        const cbs = box.querySelectorAll('input[data-ticket-chk="1"]');
+        for (const cb of cbs) {
+          cb.checked = selAllChk.checked;
+          const tid = cb.getAttribute('data-tid');
+          if (tid) {
+            if (selAllChk.checked) selectedIds.add(tid);
+            else selectedIds.delete(tid);
+          }
+        }
+      });
+      box.appendChild(bar);
+    }
+
+    for (const r of reviews.slice(0, 25)) {
       const card = el('div', { className: 'feed-item' });
       const top = el('div', { className: 'feed-item-top' });
-      top.appendChild(el('span', null, r.case_id + ' · ' + r.ticket_id));
+      const titleWrap = el('span', { style: 'display:flex;align-items:center;gap:6px;' });
+      if (r.status === 'PENDING_OWNER_OBSERVATION') {
+        const chk = el('input', { type: 'checkbox', 'data-ticket-chk': '1', 'data-tid': r.ticket_id });
+        chk.addEventListener('change', () => {
+          if (chk.checked) selectedIds.add(r.ticket_id);
+          else selectedIds.delete(r.ticket_id);
+        });
+        titleWrap.appendChild(chk);
+      }
+      const timeStr = r.created_at ? new Date(r.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+      titleWrap.appendChild(
+        el('strong', null, (r.title || r.case_id) + ' [' + r.case_id + ' · ' + (r.engine_role || '-') + ' · ' + timeStr + ']')
+      );
+      top.appendChild(titleWrap);
       top.appendChild(el('span', { className: r.status === 'PENDING_OWNER_OBSERVATION' ? 'badge badge-yellow' : 'badge badge-mint' }, r.status));
       card.appendChild(top);
+
+      if (r.lookFor) {
+        card.appendChild(el('div', { className: 'account-meta' }, 'Cari di WA: ' + r.lookFor));
+      }
+      if (r.expectedVisual) {
+        card.appendChild(el('div', { className: 'account-meta' }, 'Cek visual: ' + r.expectedVisual));
+      }
+
       if (r.status === 'PENDING_OWNER_OBSERVATION') {
         const row = el('div', { className: 'account-actions' });
         const platSel = el('select', { className: 'brutal-select', style: 'width:auto;padding:5px;' });
@@ -907,12 +996,11 @@ export const CONTROL_CENTER_JS = `
           const btnClass = outcome === 'PASS' ? 'btn-mint' : outcome === 'FAIL' ? 'btn-coral' : 'btn-yellow';
           const btn = el('button', { className: 'brutal-btn btn-sm ' + btnClass, type: 'button' }, outcome);
           btn.addEventListener('click', async () => {
-            const notes = window.prompt('Visual observation note on wa-04 (' + outcome + '):', '') || '';
             await api('/api/live/reviews/submit', 'POST', {
               ticketId: r.ticket_id,
               observedOutcome: outcome,
               clientPlatform: platSel.value,
-              notes
+              notes: ''
             });
             await refreshState();
           });
@@ -1519,6 +1607,10 @@ export function renderControlCenterHtml(): string {
           <option value="MSG-PIN-001">MSG-PIN-001 — Pin Message in Chat (+ wa-04)</option>
           <option value="MSG-RICH-CARD-001">MSG-RICH-CARD-001 — Rich Link Card + Mentions (+ wa-04)</option>
           <option value="MED-PTT-001">MED-PTT-001 — Voice Note PTT Waveform (+ wa-04)</option>
+          <option value="MED-STICKER-001">MED-STICKER-001 — WebP Sticker v4 (+ wa-04)</option>
+          <option value="MED-VIEWONCE-001">MED-VIEWONCE-001 — View-Once Photo v4 (+ wa-04)</option>
+          <option value="MED-ALBUM-001">MED-ALBUM-001 — Grouped Media Album v4 (+ wa-04)</option>
+          <option value="RICH-CTA-CALL-001">RICH-CTA-CALL-001 — CTA Call &amp; Location v4 (+ wa-04)</option>
           <option value="GRP-META-001">GRP-META-001 — Group Metadata Query</option>
           <option value="LIFE-HEALTH-001">LIFE-HEALTH-001 — Socket Health Ping</option>
         </select>
@@ -1577,7 +1669,7 @@ export function renderControlCenterHtml(): string {
           <h3 class="section-title">Observer Visual Review Queue (wa-04)</h3>
           <span class="badge badge-sky">HUMAN VERIFICATION</span>
         </div>
-        <div id="manual-reviews-list" class="feed-list" style="height:auto;max-height:220px;"></div>
+        <div id="manual-reviews-list" class="feed-list" style="height:auto;max-height:420px;"></div>
       </div>
     </section>
 

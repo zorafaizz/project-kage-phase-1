@@ -973,7 +973,7 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
   }
 
   private toNativeFlowButtonSpec(b: {
-    type?: 'reply' | 'url' | 'copy';
+    type?: 'reply' | 'url' | 'copy' | 'call' | 'location';
     id: string;
     displayText: string;
     url?: string;
@@ -1194,7 +1194,7 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
           // Proceed without media attachment if pre-upload fails
         }
       }
-      const built = (fn as (input: Record<string, unknown>, policy?: Record<string, unknown>) => any)(
+      const built = (fn as unknown as (input: Record<string, unknown>, policy?: Record<string, unknown>) => any)(
         {
           body: op.bodyText,
           cards: op.cards.map((c) => ({
