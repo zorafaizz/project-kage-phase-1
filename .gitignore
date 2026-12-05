@@ -22,6 +22,19 @@ creds.json
 auth_info*.json
 baileys_auth_info*
 baileys_store*.json
+web-auth.json
+targets.json
+approval-manifest.json
+cloudflared-token.env
+pre-key-*.json
+sender-key-*.json
+app-state-sync-*.json
+session-*.json
+lid-mapping-*.json
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
 **/sessions/
 /KageLab/state/
 
@@ -33,4 +46,5 @@ __pycache__/
 *.tgz
 !/artifacts/zobaileys-stable-0.0.0-dev.0.tgz
 !/artifacts/zobaileys-candidate-0.0.0-dev.2.tgz
+!/artifacts/zobaileys-candidate-0.0.0-dev.4.tgz
 !/artifacts/upstream-u01-bb0a87e032.tgz
