@@ -1,7 +1,7 @@
 {
   "name": "zobaileys",
   "type": "module",
-  "version": "0.0.0-dev.2",
+  "version": "0.0.0-dev.3",
   "description": "ZoBaileys internal preview: upstream-compatible WhatsApp Web protocol library with audited extensions",
   "keywords": [
     "whatsapp",
