@@ -145,7 +145,7 @@ describe('BUG-LIVE-001 Regression: Status 515 (restartRequired) Controlled Socke
 
       expect(adapter.isConnected()).toBe(true);
       expect(adapter.getRestartRequiredCount()).toBe(0);
-      expect(adapter.getAttachedListenerCount()).toBe(6); // Only socket #1's 6 listeners attached!
+      expect(adapter.getAttachedListenerCount()).toBe(7); // Only socket #1's 7 listeners attached!
       expect(events).toEqual(['RECONNECTING', 'CONNECTED']);
       expect(unhandledCount).toBe(0);
 

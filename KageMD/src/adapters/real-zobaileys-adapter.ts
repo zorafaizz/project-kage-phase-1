@@ -852,9 +852,35 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
       });
     };
 
+    const onMessagesReaction = (
+      reactions: Array<{ key?: WAMessageKey; reaction?: { key?: WAMessageKey; text?: string | null } }>
+    ) => {
+      if (gen !== this.activeGeneration) return;
+      for (const item of reactions ?? []) {
+        if (!item?.key?.id) continue;
+        const syntheticMsg = {
+          key: item.reaction?.key ?? item.key,
+          message: {
+            reactionMessage: {
+              key: item.key,
+              text: item.reaction?.text ?? ''
+            }
+          }
+        } as unknown as WAMessage;
+        for (const rawCb of this.rawMessageListeners) {
+          try {
+            rawCb(syntheticMsg, 'reaction');
+          } catch {
+            // Isolate raw message listener failure
+          }
+        }
+      }
+    };
+
     this.attachListener(sock, 'creds.update', onCredsUpdate);
     this.attachListener(sock, 'connection.update', onConnectionUpdate);
     this.attachListener(sock, 'messages.upsert', onMessagesUpsert);
+    this.attachListener(sock, 'messages.reaction', onMessagesReaction);
     this.attachListener(sock, 'message-receipt.update', onReceiptUpdate);
     this.attachListener(sock, 'messages.update', onMessagesUpdate);
     this.attachListener(sock, 'presence.update', onPresenceUpdate);

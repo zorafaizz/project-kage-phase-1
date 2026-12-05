@@ -131,7 +131,7 @@ describe('RealZoBaileysAdapter Integration with Injected Socket Harness', () => 
     await runtime.start();
     expect(sockets).toHaveLength(1);
     expect(qrs).toEqual(['SYNTHETIC-QR-PAYLOAD']);
-    expect(adapter.getAttachedListenerCount()).toBe(6);
+    expect(adapter.getAttachedListenerCount()).toBe(7);
 
     const code = await adapter.requestPairingCode('10000000001');
     expect(code).toBe('KAGE-0001');
@@ -642,8 +642,14 @@ describe('RealZoBaileysAdapter Integration with Injected Socket Harness', () => 
       id: '120363999000111@g.us',
       presences: { '62811110002@s.whatsapp.net': { lastKnownPresence: 'composing' } }
     });
+    sockRef.ev.emit('messages.reaction', [
+      {
+        key: { id: 'target-msg-1', remoteJid: '120363999000111@g.us' },
+        reaction: { key: { id: 'rx-react-1', remoteJid: '120363999000111@g.us', fromMe: false }, text: '✅' }
+      }
+    ]);
 
-    expect(rawMsgs).toEqual(['rx-raw-1']);
+    expect(rawMsgs).toEqual(['rx-raw-1', 'rx-react-1']);
     expect(events.some((e) => e.kind === 'message.ack' && e.ackStatus === 'read')).toBe(true);
     expect(events.some((e) => e.kind === 'presence.updated')).toBe(true);
     expect(relayCalls[0]?.opts?.additionalNodes).toBeDefined();
