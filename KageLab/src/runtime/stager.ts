@@ -41,7 +41,7 @@ export function resolveArtifactForRole(
 ): { tarballPath: string; tarballSha256: string; version: string } {
   const artifactsDir = path.join(workspaceRoot, 'artifacts');
   const mapping: Record<StagedRole, { file: string; version: string }> = {
-    candidate: { file: 'zobaileys-candidate-0.0.0-dev.2.tgz', version: '0.0.0-dev.2' },
+    candidate: { file: 'zobaileys-candidate-0.0.0-dev.3.tgz', version: '0.0.0-dev.3' },
     stable: { file: 'zobaileys-stable-0.0.0-dev.0.tgz', version: '0.0.0-dev.0' },
     upstream: { file: 'upstream-u01-bb0a87e032.tgz', version: '7.0.0-rc14-u01' }
   };
@@ -49,7 +49,9 @@ export function resolveArtifactForRole(
   const spec = mapping[role];
   const fallbackCandidate =
     role === 'candidate' && !fs.existsSync(path.join(artifactsDir, spec.file))
-      ? path.join(artifactsDir, 'zobaileys-candidate-0.0.0-dev.1.tgz')
+      ? fs.existsSync(path.join(artifactsDir, 'zobaileys-candidate-0.0.0-dev.2.tgz'))
+        ? path.join(artifactsDir, 'zobaileys-candidate-0.0.0-dev.2.tgz')
+        : path.join(artifactsDir, 'zobaileys-candidate-0.0.0-dev.1.tgz')
       : path.join(artifactsDir, spec.file);
 
   if (!fs.existsSync(fallbackCandidate)) {

@@ -66,9 +66,9 @@
 ## `BUG-LIVE-003` — Group Quote Failure on Minimal Synthetic `quoted` Object (`MSG-QUOTE-001`)
 - **Discovered:** 2026-12-05 during bounded live Feature Expansion Wave into group `test-group-01` (`wa-03` `upstream`).
 - **Root Cause:** `RealZoBaileysAdapter.perform` supplied `{ quoted: { key: { remoteJid, id } } }` without `quoted.message` or `quoted.key.participant` (for group messages), causing Baileys quote serialization to throw `Cannot read properties of undefined (reading 'undefined')`.
-- **Disposition:** Documented in `engineering-memory/reports/LIVE_FEATURE_EXPANSION_REPORT.md`; queued for `KageMD` / `live-lab-service.ts` fix (attach observed `message` + `participant` metadata onto `quoted`).
+- **Fix & Verification (`FIXED`):** Updated `KageMD` (`contracts.ts`, `real-zobaileys-adapter.ts`) to forward normalized `quoteParticipant` + `quoteText` in `quoted`, updated `KageLab/src/web/live-lab-service.ts` to track bare `senderParticipantJid` + synthetic preview on `LiveCorrelationEntry`, added offline regression tests in `KageMD` & `KageLab`, and verified live in Wave 2 (`MSG-QUOTE-001` from `wa-02` -> `test-group-01` `SUCCEEDED`, `extendedTextMessage`, `237B`, tags `[2,6,35]`, 3 peer observers).
 
 ## `BUG-LIVE-004` — Extension-Only Scenarios Routed to `upstream` Worker in Round-Robin Wave
 - **Discovered:** 2026-12-05 during bounded live Feature Expansion Wave (`RICH-LIST-001`, `RICH-CAROUSEL-001` dispatched from `wa-03`).
 - **Root Cause:** `runGroupFeatureWave` rotated all scenarios uniformly across connected aliases (`wa-01..wa-03`), sending ZoBaileys extension-builder scenarios to `wa-03` (`upstream`), which correctly refused them with `ERR_EXPERIMENTAL_OPT_IN_REQUIRED`.
-- **Disposition:** Documented in `engineering-memory/reports/LIVE_FEATURE_EXPANSION_REPORT.md`; queued to constrain ZoBaileys-only builders in wave execution to `wa-01`/`wa-02`.
+- **Fix & Verification (`FIXED`):** Updated `runGroupFeatureWave` in `KageLab/src/web/live-lab-service.ts` with engine-aware LRU routing (`MSG-PIN-001`/`MSG-RICH-CARD-001` pinned to `wa-01`; `RICH-*`/`BIZ-*`/`MSG-EVENT-001`/`MSG-KEEP-001`/`MED-PTT-001` routed only to `wa-01`/`wa-02`; never `wa-03`), added offline assertion in `live-lab-and-protobuf.test.ts`, and verified all 10 Wave 2 scenarios executed (`10/10`, `0` routed to `wa-03`).

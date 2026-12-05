@@ -98,6 +98,48 @@ export interface BaileysEngineModule {
   buildEventMessage?: typeof buildEventMessage;
   buildKeepInChatMessage?: typeof buildKeepInChatMessage;
   buildOrderDisplayMessage?: typeof buildOrderDisplayMessage;
+  buildPinInChatMessage?: (
+    input: {
+      messageKey: WAMessageKey;
+      pin: boolean;
+      durationSeconds?: 86400 | 604800 | 2592000;
+      senderTimestampMs?: number;
+    },
+    policy?: Record<string, unknown>
+  ) => {
+    featureId: string;
+    message: Record<string, unknown>;
+    usedFallback: boolean;
+    additionalNodes?: unknown[];
+    encodedByteLength: number;
+  };
+  buildFormattedRichTextMessage?: (input: {
+    text: string;
+    mentions?: readonly string[];
+    quoteKey?: WAMessageKey;
+    quotedText?: string;
+    isForwarded?: boolean;
+    forwardingScore?: number;
+    adReply?: {
+      title: string;
+      body?: string;
+      sourceUrl?: string;
+      renderLargerThumbnail?: boolean;
+    };
+  }) => {
+    featureId: string;
+    message: Record<string, unknown>;
+    usedFallback: boolean;
+    additionalNodes?: unknown[];
+    encodedByteLength: number;
+  };
+  buildVoiceNotePayload?: (
+    audioBuffer: Uint8Array,
+    options?: { mimetype?: string; seconds?: number; bars?: number }
+  ) => { audio: Buffer; mimetype: string; ptt: true; waveform: Uint8Array; seconds: number };
+  parseInteractiveResponse?: (
+    message: Record<string, unknown> | null | undefined
+  ) => { kind: string; selectedId: string; displayText?: string; flowName?: string } | null;
 }
 
 export interface RealZoBaileysAdapterOptions {
@@ -1035,14 +1077,31 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
     op: Extract<
       ValidatedOperation,
       {
-        kind: 'send.native_flow' | 'send.carousel' | 'send.ai_rich' | 'send.event' | 'send.keep_in_chat' | 'send.order';
+        kind:
+          | 'send.native_flow'
+          | 'send.carousel'
+          | 'send.ai_rich'
+          | 'send.event'
+          | 'send.keep_in_chat'
+          | 'send.order'
+          | 'send.pin_in_chat'
+          | 'send.rich_card';
       }
     >,
     targetRedacted: string,
     startMs: number,
     ctx: OperationContext
   ): Promise<OperationResult | { payload: Record<string, unknown>; usedFallback: boolean }> {
-    const policyOpts = { registry: this.registry, fallback: (op.kind === 'send.event' || op.kind === 'send.keep_in_chat' ? 'none' : op.fallbackAllowed ? 'text' : 'none') as 'none' | 'text' };
+    const policyOpts = {
+      registry: this.registry,
+      fallback: (
+        op.kind === 'send.event' || op.kind === 'send.keep_in_chat' || op.kind === 'send.pin_in_chat' || op.kind === 'send.rich_card'
+          ? 'none'
+          : op.fallbackAllowed
+            ? 'text'
+            : 'none'
+      ) as 'none' | 'text'
+    };
     const optInCheck = (featureId: string, fallbackAllowed: boolean, fallbackText: string, hasBuilder: boolean) => {
       if (hasBuilder && this.registry?.isEnabled(featureId)) return null;
       if (!fallbackAllowed) {
@@ -1195,6 +1254,78 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
       });
     }
 
+    if (op.kind === 'send.pin_in_chat') {
+      const fn = this.engine.buildPinInChatMessage;
+      if (typeof fn !== 'function') {
+        return {
+          status: 'rejected-before-dispatch',
+          stage: 'build',
+          featureId: op.featureId,
+          latencyMs: Date.now() - startMs,
+          reasonCode: 'ERR_EXPERIMENTAL_OPT_IN_REQUIRED',
+          errorMessage: 'PinInChat builder requires ZoBaileys 0.0.0-dev.3+',
+          evidence: { fallbackAllowed: false }
+        };
+      }
+      const built = fn(
+        {
+          messageKey: {
+            remoteJid: op.to,
+            id: op.targetMessageId,
+            fromMe: op.targetFromMe,
+            ...(op.targetParticipant ? { participant: op.targetParticipant } : {})
+          },
+          pin: op.pin,
+          durationSeconds: op.durationSeconds
+        },
+        { fallback: 'none' }
+      );
+      return this.relayBuiltEnvelope({
+        to: op.to,
+        featureId: op.featureId,
+        built,
+        fallbackText: 'PinInChat',
+        targetRedacted,
+        startMs,
+        ctx
+      });
+    }
+
+    if (op.kind === 'send.rich_card') {
+      const fn = this.engine.buildFormattedRichTextMessage;
+      if (typeof fn !== 'function') {
+        return {
+          status: 'rejected-before-dispatch',
+          stage: 'build',
+          featureId: op.featureId,
+          latencyMs: Date.now() - startMs,
+          reasonCode: 'ERR_EXPERIMENTAL_OPT_IN_REQUIRED',
+          errorMessage: 'FormattedRichText builder requires ZoBaileys 0.0.0-dev.3+',
+          evidence: { fallbackAllowed: false }
+        };
+      }
+      const built = fn({
+        text: op.text,
+        mentions: op.mentions,
+        isForwarded: op.isForwarded,
+        adReply: {
+          title: op.title,
+          ...(op.body ? { body: op.body } : {}),
+          ...(op.sourceUrl ? { sourceUrl: op.sourceUrl } : {}),
+          renderLargerThumbnail: true
+        }
+      });
+      return this.relayBuiltEnvelope({
+        to: op.to,
+        featureId: op.featureId,
+        built,
+        fallbackText: op.text,
+        targetRedacted,
+        startMs,
+        ctx
+      });
+    }
+
     const fn = this.engine.buildOrderDisplayMessage;
     const denyOrFallback = optInCheck(op.featureId, op.fallbackAllowed, op.orderTitle, typeof fn === 'function');
     if (denyOrFallback) return denyOrFallback;
@@ -1340,7 +1471,26 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
           ...(op.mentions?.length ? { mentions: op.mentions } : {})
         };
         if (op.quoteId) {
-          sendOpts = { quoted: { key: { remoteJid: op.to, id: op.quoteId } } };
+          sendOpts = {
+            quoted: {
+              key: {
+                remoteJid: op.to,
+                id: op.quoteId,
+                ...(op.quoteParticipant ? { participant: op.quoteParticipant } : {})
+              },
+              message: { conversation: op.quoteText ?? '[SYNTHETIC] quoted message' }
+            }
+          };
+        }
+      } else if (op.kind === 'send.voice_note') {
+        const buf = Buffer.from(op.dataBase64, 'base64');
+        if (typeof this.engine.buildVoiceNotePayload === 'function') {
+          payload = this.engine.buildVoiceNotePayload(buf, { seconds: op.seconds }) as unknown as Record<
+            string,
+            unknown
+          >;
+        } else {
+          payload = { audio: buf, mimetype: 'audio/ogg; codecs=opus', ptt: true, seconds: op.seconds };
         }
       } else if (op.kind === 'send.location') {
         payload = {
@@ -1402,7 +1552,9 @@ export class RealZoBaileysAdapter implements RuntimeAdapter {
         op.kind === 'send.ai_rich' ||
         op.kind === 'send.event' ||
         op.kind === 'send.keep_in_chat' ||
-        op.kind === 'send.order'
+        op.kind === 'send.order' ||
+        op.kind === 'send.pin_in_chat' ||
+        op.kind === 'send.rich_card'
       ) {
         const mappedResult = await this.handleBuilderOperation(op, targetRedacted, startMs, ctx);
         if ('payload' in mappedResult) {

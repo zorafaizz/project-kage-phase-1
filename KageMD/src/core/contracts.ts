@@ -70,6 +70,8 @@ export const ValidatedOperationSchema = z.discriminatedUnion('kind', [
     to: SafeRecipientSchema,
     text: z.string().min(1).max(4096),
     quoteId: z.string().min(1).max(128).optional(),
+    quoteParticipant: SafeRecipientSchema.optional(),
+    quoteText: z.string().max(1024).optional(),
     mentions: z.array(SafeRecipientSchema).max(10).optional()
   }),
   z.object({
@@ -226,6 +228,34 @@ export const ValidatedOperationSchema = z.discriminatedUnion('kind', [
     totalAmount1000: z.number().int().min(0).optional(),
     totalCurrencyCode: z.string().max(8).optional(),
     fallbackAllowed: z.boolean().default(false)
+  }),
+  z.object({
+    kind: z.literal('send.pin_in_chat'),
+    featureId: z.literal('MSG-CORE-SEND-RECV').default('MSG-CORE-SEND-RECV'),
+    to: SafeRecipientSchema,
+    targetMessageId: z.string().min(1).max(128),
+    targetFromMe: z.boolean().default(true),
+    targetParticipant: SafeRecipientSchema.optional(),
+    pin: z.boolean().default(true),
+    durationSeconds: z.union([z.literal(86400), z.literal(604800), z.literal(2592000)]).default(86400)
+  }),
+  z.object({
+    kind: z.literal('send.rich_card'),
+    featureId: z.literal('MSG-CORE-SEND-RECV').default('MSG-CORE-SEND-RECV'),
+    to: SafeRecipientSchema,
+    text: z.string().min(1).max(2048),
+    mentions: z.array(SafeRecipientSchema).max(10).optional(),
+    title: z.string().min(1).max(128),
+    body: z.string().max(256).optional(),
+    sourceUrl: z.string().url().optional(),
+    isForwarded: z.boolean().default(false)
+  }),
+  z.object({
+    kind: z.literal('send.voice_note'),
+    featureId: z.literal('MED-AUDIO-NORM-WAVEFORM').default('MED-AUDIO-NORM-WAVEFORM'),
+    to: SafeRecipientSchema,
+    dataBase64: z.string().min(4).max(700_000),
+    seconds: z.number().int().min(1).max(60).default(2)
   })
 ]);
 export type ValidatedOperation = z.infer<typeof ValidatedOperationSchema>;

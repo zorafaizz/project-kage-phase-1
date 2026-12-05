@@ -1516,6 +1516,9 @@ export function renderControlCenterHtml(): string {
           <option value="BIZ-ORDER-001">BIZ-ORDER-001 — Order Display Inquiry (+ wa-04)</option>
           <option value="MED-IMAGE-001">MED-IMAGE-001 — 1x1 PNG Image + Caption (+ wa-04)</option>
           <option value="MED-DOC-001">MED-DOC-001 — Text Document Upload (+ wa-04)</option>
+          <option value="MSG-PIN-001">MSG-PIN-001 — Pin Message in Chat (+ wa-04)</option>
+          <option value="MSG-RICH-CARD-001">MSG-RICH-CARD-001 — Rich Link Card + Mentions (+ wa-04)</option>
+          <option value="MED-PTT-001">MED-PTT-001 — Voice Note PTT Waveform (+ wa-04)</option>
           <option value="GRP-META-001">GRP-META-001 — Group Metadata Query</option>
           <option value="LIFE-HEALTH-001">LIFE-HEALTH-001 — Socket Health Ping</option>
         </select>

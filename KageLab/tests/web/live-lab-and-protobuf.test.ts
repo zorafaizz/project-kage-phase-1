@@ -44,6 +44,7 @@ class FakeLiveBus {
   public readonly createdGroups: Array<{ id: string; subject: string; participants: string[] }> = [];
   public readonly markReadCalls: Array<{ alias: LiveWorkerAlias; msgId: string }> = [];
   public readonly presenceCalls: Array<{ alias: LiveWorkerAlias; type: string; toJid: string }> = [];
+  public readonly performedRequests: Array<{ alias: LiveWorkerAlias; request: Record<string, unknown> }> = [];
   private seq = 0;
 
   public nextId(prefix = 'WA_MSG'): string {
@@ -163,6 +164,7 @@ class FakeLiveWorkerAdapter implements LiveWorkerAdapter {
   }
 
   async perform(request: Record<string, unknown>): Promise<Awaited<ReturnType<LiveWorkerAdapter['perform']>>> {
+    this.bus.performedRequests.push({ alias: this.alias, request });
     const kind = String(request.kind);
     const to = String(request.to ?? '');
     if (kind === 'health.ping') {
@@ -219,6 +221,12 @@ class FakeLiveWorkerAdapter implements LiveWorkerAdapter {
       messageObj = { orderMessage: { orderId: 'ORD-1', itemCount: 2 } };
     } else if (kind === 'send.media') {
       messageObj = request.mediaKind === 'image' ? { imageMessage: { mimetype: 'image/png' } } : { documentMessage: { fileName: 'a.txt' } };
+    } else if (kind === 'send.pin_in_chat') {
+      messageObj = { pinInChatMessage: { type: 1, key: { id: String(request.targetMessageId ?? '') } } };
+    } else if (kind === 'send.rich_card') {
+      messageObj = { extendedTextMessage: { text: String(request.text ?? ''), contextInfo: { externalAdReply: { title: String(request.title ?? '') } } } };
+    } else if (kind === 'send.voice_note') {
+      messageObj = { audioMessage: { mimetype: 'audio/ogg; codecs=opus', ptt: true, seconds: Number(request.seconds ?? 2) } };
     } else if (kind === 'send.edit' || kind === 'send.delete') {
       messageObj = { protocolMessage: { type: kind === 'send.edit' ? 14 : 0, key: { id: String(request.targetMessageId ?? '') } } };
     }
@@ -323,9 +331,9 @@ describe('Live Multi-Account Lab, Shared Group, and ZPIL Protobuf Inspector', ()
 
     const bus = new FakeLiveBus();
     const jidMap: Record<LiveWorkerAlias, string> = {
-      'wa-01': '628000000001@s.whatsapp.net',
-      'wa-02': '628000000002@s.whatsapp.net',
-      'wa-03': '628000000003@s.whatsapp.net'
+      'wa-01': '628000000001:5@s.whatsapp.net',
+      'wa-02': '628000000002:7@s.whatsapp.net',
+      'wa-03': '628000000003:9@s.whatsapp.net'
     };
 
     const srv = new KageLabWebServer({
@@ -337,6 +345,12 @@ describe('Live Multi-Account Lab, Shared Group, and ZPIL Protobuf Inspector', ()
       liveAdapterFactory: async (params): Promise<LiveWorkerHandle> => ({
         adapter: new FakeLiveWorkerAdapter(params.alias, jidMap[params.alias], bus),
         engineProtoMessage: makeFakeProtoCodec(),
+        parseInteractiveResponse: (msg: unknown) => {
+          const rec = (msg ?? {}) as Record<string, unknown>;
+          const resp = rec.interactiveResponseMessage as { nativeFlowResponseMessage?: { paramsJson?: string } } | undefined;
+          if (!resp?.nativeFlowResponseMessage) return null;
+          return { kind: 'native_flow', selectedId: 'row-1', paramsJson: resp.nativeFlowResponseMessage.paramsJson };
+        },
         version: params.version,
         tarballSha256: params.tarballSha256
       })
@@ -395,7 +409,7 @@ describe('Live Multi-Account Lab, Shared Group, and ZPIL Protobuf Inspector', ()
     expect(createGrp.status).toBe(200);
     expect(bus.createdGroups).toHaveLength(1);
     expect(bus.createdGroups[0]!.participants).toEqual([
-      '628000000001@s.whatsapp.net',
+      '628000000001:5@s.whatsapp.net',
       '628000000002@s.whatsapp.net',
       '628000000003@s.whatsapp.net',
       '628000000004@s.whatsapp.net'
@@ -448,6 +462,9 @@ describe('Live Multi-Account Lab, Shared Group, and ZPIL Protobuf Inspector', ()
       body: JSON.stringify({ scenarioId: 'MSG-QUOTE-001', from: 'wa-02', to: 'test-group-01' })
     });
     expect(quoteFrom02.status).toBe(200);
+    const quoteReq = [...bus.performedRequests].reverse().find((r) => r.alias === 'wa-02' && r.request.kind === 'send.text' && r.request.quoteId);
+    expect(quoteReq?.request.quoteParticipant).toBe('628000000001@s.whatsapp.net');
+    expect(typeof quoteReq?.request.quoteText).toBe('string');
 
     const reactFrom03 = await fetch(`${url}/api/live/execute`, {
       method: 'POST',
@@ -465,7 +482,7 @@ describe('Live Multi-Account Lab, Shared Group, and ZPIL Protobuf Inspector', ()
       tmpDb.close();
     };
 
-    for (const sc of ['MSG-EDIT-001', 'MSG-KEEP-001', 'RICH-LIST-001', 'RICH-CAROUSEL-001', 'RICH-AI-001', 'BIZ-ORDER-001', 'MED-IMAGE-001', 'MED-DOC-001', 'GRP-META-001', 'MSG-POLL-001', 'RICH-NF-001', 'MSG-DELETE-001']) {
+    for (const sc of ['MSG-EDIT-001', 'MSG-KEEP-001', 'MSG-PIN-001', 'MSG-RICH-CARD-001', 'MED-PTT-001', 'RICH-LIST-001', 'RICH-CAROUSEL-001', 'RICH-AI-001', 'BIZ-ORDER-001', 'MED-IMAGE-001', 'MED-DOC-001', 'GRP-META-001', 'MSG-POLL-001', 'RICH-NF-001', 'MSG-DELETE-001']) {
       resetCooldown();
       const r = await fetch(`${url}/api/live/execute`, {
         method: 'POST',
@@ -475,12 +492,45 @@ describe('Live Multi-Account Lab, Shared Group, and ZPIL Protobuf Inspector', ()
       expect(r.status).toBe(200);
     }
 
+    // Exercise BUG-LIVE-004 smart wave routing: ZoBaileys-only scenarios must NEVER route to wa-03 (upstream)
+    resetCooldown();
+    const waveExtRes = await fetch(`${url}/api/live/wave`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ scenarioIds: ['MSG-TEXT-001', 'RICH-LIST-001', 'MSG-PIN-001', 'MSG-RICH-CARD-001', 'BIZ-ORDER-001'] })
+    });
+    expect(waveExtRes.status).toBe(200);
+    const waveExtJson = (await waveExtRes.json()) as { results: Array<{ scenarioId: string; from: string; status: string; to: string }> };
+    expect(waveExtJson.results).toHaveLength(5);
+    expect(waveExtJson.results.find((r) => r.scenarioId === 'MSG-PIN-001')?.from).toBe('wa-01');
+    expect(waveExtJson.results.find((r) => r.scenarioId === 'MSG-RICH-CARD-001')?.from).toBe('wa-01');
+    expect(waveExtJson.results.find((r) => r.scenarioId === 'RICH-LIST-001')?.from).not.toBe('wa-03');
+    expect(waveExtJson.results.find((r) => r.scenarioId === 'BIZ-ORDER-001')?.from).not.toBe('wa-03');
+
+    // Emit inbound interactiveResponseMessage and verify parseInteractiveResponse emits live.interactive.response
+    bus.adapters.get('wa-01')?.emitRaw(
+      {
+        key: { id: 'INT_RESP_1', remoteJid: bus.createdGroups[0]!.id, fromMe: false, participant: '628000000002@s.whatsapp.net' },
+        message: { interactiveResponseMessage: { nativeFlowResponseMessage: { name: 'galaxy_message', paramsJson: '{"id":"row-1"}' } } }
+      },
+      'notify'
+    );
+    await vi.waitFor(async () => {
+      const ac = new AbortController();
+      const evRes = await fetch(`${url}/api/events`, { headers: { cookie }, signal: ac.signal });
+      const reader = evRes.body!.getReader();
+      const { value } = await reader.read();
+      ac.abort();
+      const chunkText = Buffer.from(value ?? []).toString('utf8');
+      expect(chunkText).toContain('live.interactive.response');
+    });
+
     // Exercise group feature wave across distinct active engines -> test-group-01
     resetCooldown();
     const waveRes = await fetch(`${url}/api/live/wave`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ scenarioIds: ['MSG-LOCATION-001', 'MSG-CONTACT-001', 'MSG-EVENT-001'] })
+      body: JSON.stringify({ scenarioIds: ['MSG-EVENT-001', 'MSG-LOCATION-001', 'MSG-CONTACT-001'] })
     });
     expect(waveRes.status).toBe(200);
     const waveJson = (await waveRes.json()) as { results: Array<{ status: string; to: string }> };

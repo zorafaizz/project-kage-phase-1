@@ -31,6 +31,19 @@ export const ScenarioManifestSchema = z.object({
     z.object({ kind: z.literal('send.ai_rich'), title: z.string().min(1).max(128) }),
     z.object({ kind: z.literal('send.order'), orderId: z.string().min(1), orderTitle: z.string().min(1), itemCount: z.number().int().min(1) }),
     z.object({ kind: z.literal('send.media'), mediaKind: z.enum(['image', 'document']), fileName: z.string().optional(), caption: z.string().optional() }),
+    z.object({
+      kind: z.literal('send.pin_in_chat'),
+      pin: z.boolean().default(true),
+      durationSeconds: z.union([z.literal(86400), z.literal(604800), z.literal(2592000)]).default(86400)
+    }),
+    z.object({
+      kind: z.literal('send.rich_card'),
+      title: z.string().min(1).max(128),
+      body: z.string().max(256).optional(),
+      text: z.string().min(1).max(1024),
+      isForwarded: z.boolean().optional()
+    }),
+    z.object({ kind: z.literal('send.voice_note'), seconds: z.number().int().min(1).max(60).default(2) }),
     z.object({ kind: z.literal('group.metadata') }),
     z.object({ kind: z.literal('health.ping') })
   ]),
@@ -328,6 +341,57 @@ export const BUILTIN_SCENARIOS: readonly ScenarioManifest[] = [
     recipientAlias: 'test-group-01',
     fixtureId: 'media-doc-v1',
     operation: { kind: 'send.media', mediaKind: 'document', fileName: 'kage-synthetic.txt', caption: '[SYNTHETIC] Document upload check' },
+    assertions: ['protobuf_roundtrip_valid'],
+    timeoutMs: 8000,
+    requiresManualReview: true
+  },
+  {
+    schemaVersion: 1,
+    id: 'MSG-PIN-001',
+    suite: 'messaging',
+    revision: 1,
+    featureId: 'MSG-CORE-SEND-RECV',
+    modes: ['mock', 'live'],
+    senderRole: 'candidate',
+    recipientAlias: 'test-group-01',
+    fixtureId: 'pin-in-chat-v1',
+    operation: { kind: 'send.pin_in_chat', pin: true, durationSeconds: 86400 },
+    assertions: ['protobuf_roundtrip_valid'],
+    timeoutMs: 5000,
+    requiresManualReview: true
+  },
+  {
+    schemaVersion: 1,
+    id: 'MSG-RICH-CARD-001',
+    suite: 'rich-interactive',
+    revision: 1,
+    featureId: 'MSG-CORE-SEND-RECV',
+    modes: ['mock', 'live'],
+    senderRole: 'candidate',
+    recipientAlias: 'test-group-01',
+    fixtureId: 'rich-card-v1',
+    operation: {
+      kind: 'send.rich_card',
+      title: 'ZoBaileys v0.0.0-dev.3 Rich Card',
+      body: 'ExternalAdReply + Forwarded ContextInfo parity check',
+      text: '[SYNTHETIC] Formatted rich link-preview card from ZoBaileys v3',
+      isForwarded: true
+    },
+    assertions: ['protobuf_roundtrip_valid'],
+    timeoutMs: 5000,
+    requiresManualReview: true
+  },
+  {
+    schemaVersion: 1,
+    id: 'MED-PTT-001',
+    suite: 'messaging',
+    revision: 1,
+    featureId: 'MED-AUDIO-NORM-WAVEFORM',
+    modes: ['mock', 'live'],
+    senderRole: 'candidate',
+    recipientAlias: 'test-group-01',
+    fixtureId: 'voice-note-v1',
+    operation: { kind: 'send.voice_note', seconds: 2 },
     assertions: ['protobuf_roundtrip_valid'],
     timeoutMs: 8000,
     requiresManualReview: true

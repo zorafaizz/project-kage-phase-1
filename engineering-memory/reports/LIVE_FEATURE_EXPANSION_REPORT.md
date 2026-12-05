@@ -41,3 +41,39 @@
    - **`BUG-LIVE-003` (`MSG-QUOTE-001`):** `RealZoBaileysAdapter.perform` passed a synthetic `{ key: { remoteJid, id } }` without `message` or `participant` in `quoted`, causing `upstream` `generateWAMessageContent` / context extraction to throw `Cannot read properties of undefined (reading 'undefined')` when generating a group quote! Fix needed: store sanitized minimal quoted descriptor (`key` + `message` stub `{ conversation: '...' }` + `participant` for groups) from `onRawMessage` so `quoted` is complete.
    - **`BUG-LIVE-004` (Wave Routing for ZoBaileys Extension Builders):** `runGroupFeatureWave` rotated blindly across all active workers, assigning `RICH-LIST-001` and `RICH-CAROUSEL-001` to `wa-03` (`upstream`), which has no ZoBaileys extension builders. Extension scenarios (`RICH-*`, `MSG-KEEP-*`, `BIZ-*`) should route to ZoBaileys workers (`wa-01`, `wa-02`), while core baseline scenarios run across all engines.
    - **`wa-01` (`401 loggedOut`):** Reconnecting `wa-01` returned WhatsApp `401` (`loggedOut`). Owner should reset & re-pair `wa-01` via Control Center before testing `candidate` (`0.0.0-dev.2`) live, and re-run `MSG-KEEP-001`, `BIZ-ORDER-001`, `RICH-LIST-001`, `RICH-CAROUSEL-001` from `wa-01`/`wa-02` into `"Testing"`.
+
+---
+
+## 3. Live Wave 2 (`2026-12-05T08:00Z` — Candidate `0.0.0-dev.3` + `BUG-LIVE-003`/`004` Fixes)
+
+**Executed:** `2026-12-05T08:00Z–08:01Z` (bounded 10-step wave into `"Testing"`, `test-group-01`, `12***40@g.us`)  
+**Engine Roster (All 3 `CONNECTED` Simultaneously):**
+- `wa-01` (`candidate` `0.0.0-dev.3`, tarball SHA-256 `4e704caba1e726fb09b3b046643350803655c1d0cd666a3c9307739a330b4d5b`): **`CONNECTED`** (`62***51@s.whatsapp.net`)
+- `wa-02` (`stable` `0.0.0-dev.0`): **`CONNECTED`** (`62***86@s.whatsapp.net`)
+- `wa-03` (`upstream` `7.0.0-rc14-u01`): **`CONNECTED`** (`62***87@s.whatsapp.net`)
+- `wa-04` (`observer`): official WhatsApp client participant in `"Testing"`
+
+### Per-Scenario Observed Results (10/10 Executed, `haltedReason: null`, Zero Errors)
+
+| # | Scenario | Sender Engine | L5 Server Status | L6 Peer Decode / Primary Type | Wire Tags | Encoded Bytes | Cross-Engine Parity | L7 `wa-04` Ticket / Status |
+|---|---|---|---|---|---|---|---|---|
+| 1 | `MSG-TEXT-001` | `wa-01` (`candidate`) | `SUCCEEDED` | `extendedTextMessage` + 1st-send SKDM on `wa-02`/`wa-03` | `[2,6,35]` | `114B` / `221B` | `DIFF` (SKDM on peers) | `N/A` |
+| 2 | `MSG-QUOTE-001` | `wa-02` (`stable`) | **`SUCCEEDED`** (`BUG-LIVE-003` FIXED) | `extendedTextMessage` + SKDM on `wa-01` | `[2,6,35]` | `237B` / `344B` | `DIFF` (SKDM on `wa-01`) | `N/A` |
+| 3 | `RICH-LIST-001` | `wa-01` (`candidate`) | **`WAITING_MANUAL_REVIEW`** (`BUG-LIVE-004` FIXED) | `wa-02` & `wa-03` decoded `interactiveMessage` | `[45]` | `380B` | **`MATCH`** | `mr-46f3f3c3-0` (`PENDING_OWNER_OBSERVATION`) |
+| 4 | `RICH-CAROUSEL-001` | `wa-02` (`stable`) | **`WAITING_MANUAL_REVIEW`** (`BUG-LIVE-004` FIXED) | Server accepted (`3EB0B75B1EBC14`; 0 peer `upsert` within 3.5s) | `—` | `—` | `SINGLE_OBSERVER` | `mr-3aa89e7a-4` (`PENDING_OWNER_OBSERVATION`) |
+| 5 | `MSG-PIN-001` | `wa-01` (`candidate`) | **`WAITING_MANUAL_REVIEW`** (`0.0.0-dev.3`) | `wa-02` & `wa-03` decoded `pinInChatMessage` | `[35,63]` | `102B` | **`MATCH`** | `mr-dae14a0a-f` (`PENDING_OWNER_OBSERVATION`) |
+| 6 | `MSG-RICH-CARD-001` | `wa-01` (`candidate`) | **`WAITING_MANUAL_REVIEW`** (`0.0.0-dev.3`) | `wa-02` & `wa-03` decoded `extendedTextMessage` | `[6]` | `309B` | **`MATCH`** | `mr-c7b85883-5` (`PENDING_OWNER_OBSERVATION`) |
+| 7 | `BIZ-ORDER-001` | `wa-02` (`stable`) | **`WAITING_MANUAL_REVIEW`** | `wa-01` & `wa-03` decoded `orderMessage` | `[38]` | `68B` | **`MATCH`** | `mr-82966f94-0` (`PENDING_OWNER_OBSERVATION`) |
+| 8 | `MSG-KEEP-001` | `wa-01` (`candidate`) | **`WAITING_MANUAL_REVIEW`** | `wa-02` & `wa-03` decoded `keepInChatMessage` | `[51]` | `65B` | **`MATCH`** | `mr-30bf2ab7-f` (`PENDING_OWNER_OBSERVATION`) |
+| 9 | `MED-PTT-001` | `wa-02` (`stable`) | **`WAITING_MANUAL_REVIEW`** (`Ogg/Opus PTT`) | All 3 engines decoded `audioMessage` | `[8,35]` | `538B` | **`MATCH`** | `mr-9e03f66a-1` (`PENDING_OWNER_OBSERVATION`) |
+| 10 | `MSG-EDIT-001` | `wa-01` (`candidate`) | `SUCCEEDED` | All 3 engines decoded `protocolMessage` (`162B`) | `[12,35]` | `162B` | **`MATCH`** | `N/A` |
+
+### Wave 2 Takeaways
+1. **3-Engine Concurrent Live Group Lab Verified:** `wa-01` (`0.0.0-dev.3`), `wa-02` (`0.0.0-dev.0`), and `wa-03` (`upstream`) ran side-by-side without `401`/`403`/`405` disconnects, generating `105` correlated runtime events and `24` scorecard scenarios.
+2. **New `ZoBaileys 0.0.0-dev.3` Ergonomic Features Proven Over Real WhatsApp Wire:**
+   - `MSG-PIN-001` (`buildPinInChatMessage`) -> `pinInChatMessage` (`102B`, tags `[35,63]`, `MATCH`).
+   - `MSG-RICH-CARD-001` (`buildFormattedRichTextMessage`) -> `extendedTextMessage` (`309B`, tag `[6]`, `MATCH`).
+   - `MED-PTT-001` (`send.voice_note` with Ogg/Opus fallback / payload builder) -> `audioMessage` (`538B`, tags `[8,35]`, `MATCH`).
+   - `BIZ-ORDER-001` (`orderMessage`, `68B`, tag `[38]`, `MATCH`) and `MSG-KEEP-001` (`keepInChatMessage`, `65B`, tag `[51]`, `MATCH`) decoded cleanly across peers including `upstream`.
+   - `RICH-LIST-001` (`interactiveMessage`, `380B`, tag `[45]`, `MATCH`) routed cleanly to `wa-01` and decoded on `wa-02` & `wa-03`.
+3. **`BUG-LIVE-003` & `BUG-LIVE-004` Fixed Empirically:** Group quoting (`MSG-QUOTE-001`) succeeded (`3EB00E10201DCA`) with `quoteParticipant` + `quoteText`, and LRU + engine-capability wave routing prevented sending any ZoBaileys extension scenario to `wa-03` (`upstream`).

@@ -22,6 +22,34 @@ import type { WebActivityEvent } from './pairing-service.js';
 
 export type LiveWorkerAlias = 'wa-01' | 'wa-02' | 'wa-03';
 
+export type InteractiveResponseSummary = {
+  kind: string;
+  selectedId?: string;
+  displayText?: string;
+  paramsJson?: string;
+};
+
+function normalizeBareJid(jid: string | null | undefined): string | undefined {
+  if (!jid || !jid.includes('@')) return undefined;
+  const atIdx = jid.indexOf('@');
+  const localPart = jid.slice(0, atIdx).split(':')[0] ?? '';
+  if (!localPart) return undefined;
+  return `${localPart}${jid.slice(atIdx)}`;
+}
+
+// Minimal valid Ogg/Opus header + tag + silent packet payload (~74B) for synthetic PTT tests
+const SYNTHETIC_OGG_OPUS_B64 = Buffer.concat([
+  Buffer.from('OggS\x00\x02', 'binary'),
+  Buffer.alloc(20, 0),
+  Buffer.from('\x01\x13OpusHead\x01\x01\x38\x01\x80\xbb\x00\x00\x00\x00\x00', 'binary'),
+  Buffer.from('OggS\x00\x00', 'binary'),
+  Buffer.alloc(20, 0),
+  Buffer.from('\x01\x10OpusTags\x04\x00\x00\x00KAGE\x00\x00\x00\x00', 'binary'),
+  Buffer.from('OggS\x00\x04', 'binary'),
+  Buffer.alloc(20, 0),
+  Buffer.from('\x01\x03\xf8\xff\xfe', 'binary')
+]).toString('base64');
+
 export interface LiveWorkerAdapter {
   start(ctx: { runId: string; caseId: string; signal: AbortSignal; deadlineMs: number }): Promise<void>;
   stop(ctx: { runId: string; caseId: string; signal: AbortSignal; deadlineMs: number }): Promise<void>;
@@ -61,6 +89,7 @@ export interface LiveWorkerAdapter {
 export interface LiveWorkerHandle {
   adapter: LiveWorkerAdapter;
   engineProtoMessage?: EngineProtoMessageCodec;
+  parseInteractiveResponse?: (msg: unknown) => InteractiveResponseSummary | null;
   version: string;
   tarballSha256: string;
 }
@@ -70,6 +99,8 @@ export interface LiveCorrelationEntry {
   runId: string;
   scenarioId: string;
   senderAlias: LiveWorkerAlias;
+  senderParticipantJid?: string;
+  previewText?: string;
   targetAlias: string;
   sentAt: string;
   deleted: boolean;
@@ -114,6 +145,7 @@ interface ActiveWorker {
   engineRole: StagedRole;
   adapter: LiveWorkerAdapter;
   engineProtoMessage?: EngineProtoMessageCodec;
+  parseInteractiveResponse?: (msg: unknown) => InteractiveResponseSummary | null;
   version: string;
   tarballSha256: string;
   connectedAt: string;
@@ -219,6 +251,10 @@ export class LiveMultiAccountLabService {
     return {
       adapter,
       engineProtoMessage: engineMod.proto?.Message as EngineProtoMessageCodec | undefined,
+      parseInteractiveResponse:
+        typeof engineMod.parseInteractiveResponse === 'function'
+          ? (engineMod.parseInteractiveResponse as (msg: unknown) => InteractiveResponseSummary | null)
+          : undefined,
       version: params.version,
       tarballSha256: params.tarballSha256
     };
@@ -238,16 +274,28 @@ export class LiveMultiAccountLabService {
     runId: string;
     scenarioId: string;
     senderAlias: LiveWorkerAlias;
+    senderParticipantJid?: string;
+    previewText?: string;
     targetAlias: string;
   }): LiveCorrelationEntry {
     const existing = this.correlations.get(params.messageId);
-    if (existing) return existing;
+    if (existing) {
+      if (params.senderParticipantJid && !existing.senderParticipantJid) {
+        existing.senderParticipantJid = params.senderParticipantJid;
+      }
+      if (params.previewText && !existing.previewText) {
+        existing.previewText = params.previewText;
+      }
+      return existing;
+    }
 
     const entry: LiveCorrelationEntry = {
       messageId: params.messageId,
       runId: params.runId,
       scenarioId: params.scenarioId,
       senderAlias: params.senderAlias,
+      ...(params.senderParticipantJid ? { senderParticipantJid: params.senderParticipantJid } : {}),
+      ...(params.previewText ? { previewText: params.previewText } : {}),
       targetAlias: params.targetAlias,
       sentAt: new Date().toISOString(),
       deleted: false,
@@ -313,7 +361,14 @@ export class LiveMultiAccountLabService {
       inspection
     };
 
+    const inboundParticipantJid = normalizeBareJid(
+      msg.key?.participant ?? (msg.key?.fromMe ? worker.adapter.getSelfIdentity().jid : msg.key?.remoteJid)
+    );
+
     if (entry) {
+      if (inboundParticipantJid && !entry.senderParticipantJid) {
+        entry.senderParticipantJid = inboundParticipantJid;
+      }
       this.recordProtoObservation(entry, observation);
     } else {
       const syntheticEntry = this.ensureCorrelationEntry({
@@ -321,6 +376,7 @@ export class LiveMultiAccountLabService {
         runId: `rx-${msgId.slice(0, 12)}`,
         scenarioId: 'INBOUND-DETECTED',
         senderAlias: worker.alias,
+        senderParticipantJid: inboundParticipantJid,
         targetAlias: remoteJid.endsWith('@g.us') ? 'test-group-01' : worker.alias
       });
       this.recordProtoObservation(syntheticEntry, observation);
@@ -334,6 +390,28 @@ export class LiveMultiAccountLabService {
         at: new Date().toISOString()
       });
       void worker.adapter.markRead(msg.key ?? {}).catch(() => {});
+    }
+
+    if (worker.parseInteractiveResponse && msg.message) {
+      try {
+        const parsedInteractive = worker.parseInteractiveResponse(msg.message);
+        if (parsedInteractive) {
+          this.opts.emitEvent({
+            category: 'proto',
+            type: 'live.interactive.response',
+            alias: worker.alias,
+            message: `${worker.alias} parsed interactive response (${parsedInteractive.kind}: ${parsedInteractive.selectedId ?? parsedInteractive.displayText ?? 'none'})`,
+            data: {
+              messageId: msgId,
+              kind: parsedInteractive.kind,
+              selectedId: parsedInteractive.selectedId ?? null,
+              displayText: parsedInteractive.displayText ?? null
+            }
+          });
+        }
+      } catch {
+        // Ignore parser errors on unsupported inbound frames
+      }
     }
 
     this.opts.emitEvent({
@@ -412,6 +490,7 @@ export class LiveMultiAccountLabService {
       engineRole,
       adapter: handle.adapter,
       engineProtoMessage: handle.engineProtoMessage,
+      parseInteractiveResponse: handle.parseInteractiveResponse,
       version: handle.version,
       tarballSha256: handle.tarballSha256,
       connectedAt: new Date().toISOString(),
@@ -459,8 +538,9 @@ export class LiveMultiAccountLabService {
       });
 
       const identity = handle.adapter.getSelfIdentity();
-      if (identity.jid) {
-        this.opts.approvals.setTargetMapping(alias, identity.jid);
+      const bareSelfJid = normalizeBareJid(identity.jid);
+      if (bareSelfJid) {
+        this.opts.approvals.setTargetMapping(alias, bareSelfJid);
       }
 
       this.workers.set(alias, worker);
@@ -710,6 +790,7 @@ export class LiveMultiAccountLabService {
       params.scenarioId === 'MSG-QUOTE-001' ||
       params.scenarioId === 'MSG-REACT-001' ||
       params.scenarioId === 'MSG-KEEP-001' ||
+      params.scenarioId === 'MSG-PIN-001' ||
       params.scenarioId === 'MSG-EDIT-001' ||
       params.scenarioId === 'MSG-DELETE-001';
     const resolvedTargetMsgId = needsTargetMsg
@@ -723,6 +804,13 @@ export class LiveMultiAccountLabService {
         error: `No prior correlated message found for ${params.scenarioId} from ${params.from}; send MSG-TEXT-001 first`
       };
     }
+
+    const targetCorrelation = resolvedTargetMsgId ? this.correlations.get(resolvedTargetMsgId) : undefined;
+    const targetsMap = this.opts.approvals.loadAllTargets();
+    const resolvedTargetParticipant = normalizeBareJid(
+      targetCorrelation?.senderParticipantJid ??
+        (targetCorrelation ? targetsMap[targetCorrelation.senderAlias] : undefined)
+    );
 
     const requiresStateChange =
       scenario.operation.kind !== 'health.ping' && scenario.operation.kind !== 'group.metadata';
@@ -761,7 +849,6 @@ export class LiveMultiAccountLabService {
 
     let opPayload: Record<string, unknown>;
     if (scenario.operation.kind === 'send.text') {
-      const targetsMap = this.opts.approvals.loadAllTargets();
       const mentions = scenario.operation.mentionsLabPeers
         ? (['wa-01', 'wa-02', 'wa-03', 'wa-04'] as const)
             .filter((a) => a !== params.from && Boolean(targetsMap[a]))
@@ -771,7 +858,13 @@ export class LiveMultiAccountLabService {
         kind: 'send.text',
         to: targetJid,
         text: params.textOverride?.trim() || `${scenario.operation.text} (${params.from}/${worker.engineRole})`,
-        ...(resolvedTargetMsgId ? { quoteId: resolvedTargetMsgId } : {}),
+        ...(resolvedTargetMsgId
+          ? {
+              quoteId: resolvedTargetMsgId,
+              ...(resolvedTargetParticipant ? { quoteParticipant: resolvedTargetParticipant } : {}),
+              quoteText: targetCorrelation?.previewText ?? '[SYNTHETIC] quoted message'
+            }
+          : {}),
         ...(mentions && mentions.length > 0 ? { mentions } : {})
       };
     } else if (scenario.operation.kind === 'send.poll') {
@@ -922,6 +1015,37 @@ export class LiveMultiAccountLabService {
           caption: `${scenario.operation.caption ?? '[SYNTHETIC] Document'} (${params.from})`
         };
       }
+    } else if (scenario.operation.kind === 'send.pin_in_chat') {
+      opPayload = {
+        kind: 'send.pin_in_chat',
+        to: targetJid,
+        targetMessageId: resolvedTargetMsgId!,
+        targetFromMe: targetCorrelation ? targetCorrelation.senderAlias === params.from : true,
+        ...(resolvedTargetParticipant ? { targetParticipant: resolvedTargetParticipant } : {}),
+        pin: scenario.operation.pin,
+        durationSeconds: scenario.operation.durationSeconds
+      };
+    } else if (scenario.operation.kind === 'send.rich_card') {
+      const mentions = (['wa-01', 'wa-02', 'wa-03', 'wa-04'] as const)
+        .filter((a) => a !== params.from && Boolean(targetsMap[a]))
+        .map((a) => targetsMap[a]!);
+      opPayload = {
+        kind: 'send.rich_card',
+        to: targetJid,
+        text: params.textOverride?.trim() || `${scenario.operation.text} (${params.from}/${worker.engineRole})`,
+        title: scenario.operation.title,
+        ...(scenario.operation.body ? { body: scenario.operation.body } : {}),
+        sourceUrl: 'https://kgwa.itsfaiz.my.id',
+        isForwarded: scenario.operation.isForwarded ?? true,
+        ...(mentions.length > 0 ? { mentions } : {})
+      };
+    } else if (scenario.operation.kind === 'send.voice_note') {
+      opPayload = {
+        kind: 'send.voice_note',
+        to: targetJid,
+        dataBase64: SYNTHETIC_OGG_OPUS_B64,
+        seconds: scenario.operation.seconds
+      };
     } else if (scenario.operation.kind === 'send.reaction') {
       opPayload = {
         kind: 'send.reaction',
@@ -969,11 +1093,18 @@ export class LiveMultiAccountLabService {
 
     let correlation: LiveCorrelationEntry | null = null;
     if (res.messageId) {
+      const selfParticipantJid = normalizeBareJid(worker.adapter.getSelfIdentity().jid) ?? normalizeBareJid(targetsMap[params.from]);
+      const sentPreviewText =
+        typeof opPayload.text === 'string'
+          ? opPayload.text.slice(0, 240)
+          : undefined;
       correlation = this.ensureCorrelationEntry({
         messageId: res.messageId,
         runId,
         scenarioId: scenario.id,
         senderAlias: params.from,
+        ...(selfParticipantJid ? { senderParticipantJid: selfParticipantJid } : {}),
+        ...(sentPreviewText ? { previewText: sentPreviewText } : {}),
         targetAlias: params.to
       });
       if (scenario.operation.kind === 'send.delete' && resolvedTargetMsgId) {
@@ -1189,8 +1320,24 @@ export class LiveMultiAccountLabService {
     const stepDelayMs = params.perStepDelayMs ?? this.compareSpacingMs;
     const minIntervalMs = this.opts.approvals.loadManifest().limits.minIntervalMs;
 
+    const CANDIDATE_V3_ONLY_SCENARIOS = new Set(['MSG-PIN-001', 'MSG-RICH-CARD-001']);
+    const ZOB_EXTENSION_SCENARIOS = new Set([
+      'RICH-NF-001',
+      'RICH-LIST-001',
+      'RICH-CAROUSEL-001',
+      'RICH-AI-001',
+      'BIZ-ORDER-001',
+      'MSG-EVENT-001',
+      'MSG-KEEP-001',
+      'MED-PTT-001'
+    ]);
+    const zobAliases = activeAliases.filter((a) => a !== 'wa-03');
     const results: Array<Record<string, unknown>> = [];
     const lastSentByAlias = new Map<LiveWorkerAlias, number>();
+    const pickLru = (candidates: readonly LiveWorkerAlias[]): LiveWorkerAlias | null => {
+      if (candidates.length === 0) return null;
+      return [...candidates].sort((a, b) => (lastSentByAlias.get(a) ?? 0) - (lastSentByAlias.get(b) ?? 0))[0]!;
+    };
     let haltedReason: string | undefined;
 
     for (let i = 0; i < requested.length; i++) {
@@ -1200,7 +1347,28 @@ export class LiveMultiAccountLabService {
       }
 
       const scenarioId = requested[i]!;
-      const sender = activeAliases[i % activeAliases.length]!;
+      let sender: LiveWorkerAlias | null = null;
+      if (CANDIDATE_V3_ONLY_SCENARIOS.has(scenarioId)) {
+        sender = activeAliases.includes('wa-01') ? 'wa-01' : null;
+      } else if (ZOB_EXTENSION_SCENARIOS.has(scenarioId)) {
+        sender = pickLru(zobAliases);
+      } else if (scenarioId === 'MSG-EDIT-001' || scenarioId === 'MSG-DELETE-001') {
+        const owners = activeAliases.filter((a) => Boolean(this.findTargetMessageForScenario(scenarioId, a)));
+        sender = pickLru(owners.length > 0 ? owners : activeAliases);
+      } else {
+        sender = pickLru(activeAliases);
+      }
+
+      if (!sender) {
+        results.push({
+          scenarioId,
+          from: 'none',
+          ok: false,
+          statusCode: 400,
+          error: 'SKIPPED: requires ZoBaileys candidate/stable worker (not upstream)'
+        });
+        continue;
+      }
 
       if (stepDelayMs > 0) {
         const lastAt = lastSentByAlias.get(sender);

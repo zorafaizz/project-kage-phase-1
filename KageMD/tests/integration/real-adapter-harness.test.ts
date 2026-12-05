@@ -254,7 +254,10 @@ describe('RealZoBaileysAdapter Integration with Injected Socket Harness', () => 
     expect(textQuoted.status).toBe('accepted');
     expect(textQuoted.featureId).toBe('MSG-TEXT-BASIC');
     expect(sockets[0]!.sentCalls[0]!.options).toEqual({
-      quoted: { key: { remoteJid: '62811110002@s.whatsapp.net', id: 'orig-msg-99' } }
+      quoted: {
+        key: { remoteJid: '62811110002@s.whatsapp.net', id: 'orig-msg-99' },
+        message: { conversation: '[SYNTHETIC] quoted message' }
+      }
     });
 
     const pollRes = await adapter.perform(
@@ -721,6 +724,110 @@ describe('RealZoBaileysAdapter Integration with Injected Socket Harness', () => 
       expect(res.status).toBe('accepted');
       expect(res.evidence.relayedInteractive).toBe(true);
     }
+
+    // BUG-LIVE-003 regression: group quote carries participant + non-empty quoted message
+    const grpQuote = await adapter.perform(
+      {
+        kind: 'send.text',
+        to: '120363999000111@g.us',
+        text: 'Group reply',
+        quoteId: 'orig-g-1',
+        quoteParticipant: '62811110002@s.whatsapp.net',
+        quoteText: 'Quoted group msg'
+      } as any,
+      ctx
+    );
+    expect(grpQuote.status).toBe('accepted');
+    const lastSent = sockRef.sentCalls[sockRef.sentCalls.length - 1]!;
+    expect(lastSent.options).toEqual({
+      quoted: {
+        key: {
+          remoteJid: '120363999000111@g.us',
+          id: 'orig-g-1',
+          participant: '62811110002@s.whatsapp.net'
+        },
+        message: { conversation: 'Quoted group msg' }
+      }
+    });
+
+    // Fallback check when v0.0.0-dev.3 builders absent on mocked engineModule -> voice_note falls back to plain ptt, pin rejects cleanly
+    const pttFallback = await adapter.perform(
+      {
+        kind: 'send.voice_note',
+        to: '120363999000111@g.us',
+        dataBase64: Buffer.from('OggS-test').toString('base64'),
+        seconds: 3
+      } as any,
+      ctx
+    );
+    expect(pttFallback.status).toBe('accepted');
+    expect(sockRef.sentCalls[sockRef.sentCalls.length - 1]!.content.ptt).toBe(true);
+
+    // Exercise v0.0.0-dev.3 builders directly via staged candidate adapter
+    const v3RelayCalls: Array<{ jid: string; msg: Record<string, unknown> }> = [];
+    const v3Adapter = new RealZoBaileysAdapter({
+      sessionId: 'wa-01-v3',
+      authDir: path.join(dir, 'auth-v3'),
+      authAdapter: new MemoryAuthAdapter(),
+      build: {
+        engine: 'candidate',
+        commit: 'test-commit',
+        digest: 'sha256:test',
+        version: '0.0.0-dev.3'
+      },
+      engineModule: {
+        buildPinInChatMessage: () => ({
+          featureId: 'MSG-CORE-SEND-RECV',
+          message: { pinInChatMessage: { key: { id: 'p1' }, type: 1 } },
+          usedFallback: false,
+          encodedByteLength: 18
+        }),
+        buildFormattedRichTextMessage: () => ({
+          featureId: 'MSG-CORE-SEND-RECV',
+          message: { extendedTextMessage: { text: 'Rich card', contextInfo: { isForwarded: true } } },
+          usedFallback: false,
+          encodedByteLength: 32
+        }),
+        buildVoiceNotePayload: (buf, o) => ({
+          audio: Buffer.from(buf),
+          mimetype: 'audio/ogg; codecs=opus',
+          ptt: true,
+          waveform: new Uint8Array(64).fill(50),
+          seconds: o?.seconds ?? 2
+        }),
+        generateWAMessageFromContent: (_jid, msg) => ({
+          key: { id: 'v3-relayed-1', remoteJid: '120363999000111@g.us', fromMe: true },
+          message: msg
+        })
+      },
+      socketFactory: () => {
+        const s = new ExtendedFakeSocket();
+        s.relayMessage = async (jid, msg, opts) => {
+          v3RelayCalls.push({ jid, msg });
+          return String(opts?.messageId ?? 'v3-relayed-1');
+        };
+        queueMicrotask(() => s.ev.emit('connection.update', { connection: 'open' }));
+        return s as unknown as SocketLike;
+      }
+    });
+    await v3Adapter.start(ctx);
+    const pinRes = await v3Adapter.perform(
+      { kind: 'send.pin_in_chat', to: '120363999000111@g.us', targetMessageId: 'orig-g-1' } as any,
+      ctx
+    );
+    expect(pinRes.status).toBe('accepted');
+    const cardRes = await v3Adapter.perform(
+      { kind: 'send.rich_card', to: '120363999000111@g.us', text: 'Card', title: 'KAGE' } as any,
+      ctx
+    );
+    expect(cardRes.status).toBe('accepted');
+    expect(v3RelayCalls).toHaveLength(2);
+    const v3Ptt = await v3Adapter.perform(
+      { kind: 'send.voice_note', to: '120363999000111@g.us', dataBase64: Buffer.from('OggS').toString('base64'), seconds: 2 } as any,
+      ctx
+    );
+    expect(v3Ptt.status).toBe('accepted');
+    await v3Adapter.stop(ctx);
 
     await adapter.stop(ctx);
   });

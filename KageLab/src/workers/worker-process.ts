@@ -36,6 +36,19 @@ const WorkerAdmissionSchema = z.object({
     z.object({ kind: z.literal('send.ai_rich'), title: z.string().min(1).max(128) }),
     z.object({ kind: z.literal('send.order'), orderId: z.string().min(1), orderTitle: z.string().min(1), itemCount: z.number().int().min(1) }),
     z.object({ kind: z.literal('send.media'), mediaKind: z.enum(['image', 'document']), fileName: z.string().optional(), caption: z.string().optional() }),
+    z.object({
+      kind: z.literal('send.pin_in_chat'),
+      pin: z.boolean().default(true),
+      durationSeconds: z.union([z.literal(86400), z.literal(604800), z.literal(2592000)]).default(86400)
+    }),
+    z.object({
+      kind: z.literal('send.rich_card'),
+      title: z.string().min(1).max(128),
+      body: z.string().max(256).optional(),
+      text: z.string().min(1).max(1024),
+      isForwarded: z.boolean().optional()
+    }),
+    z.object({ kind: z.literal('send.voice_note'), seconds: z.number().int().min(1).max(60).default(2) }),
     z.object({ kind: z.literal('group.metadata') }),
     z.object({ kind: z.literal('health.ping') })
   ])
