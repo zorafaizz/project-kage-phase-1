@@ -48,5 +48,6 @@
 
 ### Priority 3 — Stage H Finalization & Optional Items
 - Re-evaluate `G4`, `G5`, `G6 (Live)`, and `G7` after Stage E completes.
+- **Neobrutalism Web Control Center (`kgwa.itsfaiz.my.id` — `ADR-110`):** Implemented and verified offline (`KageLab/src/web/*`, `KageLab/cloudflare-worker/*`). To publish to `kgwa.itsfaiz.my.id`, owner runs `kagelab web init-auth --generate-origin-secret`, starts `kagelab web start --host 127.0.0.1 --port 3847 --require-origin-secret` behind an HTTPS origin tunnel (e.g. `cloudflared`), runs `wrangler login` + `wrangler secret put ORIGIN_URL` + `wrangler secret put ORIGIN_SHARED_SECRET`, and runs `wrangler deploy`.
 - **Optional (Owner-approved only):** Add `"kagelab"` entry to `/root/.gemini/config/mcp_config.json` per [`AGY_MCP_INTEGRATION_REPORT.md`](reports/AGY_MCP_INTEGRATION_REPORT.md).
-- **Deferred Backlog (Phase 2, do NOT start before G0–G7 pass):** `TRN-OFFLINE-CATCHUP-LOOP`, `MSG-BROADCAST-RELAY`, optional Control Center read-only dashboard.
+- **Deferred Backlog (Phase 2, do NOT start before G0–G7 pass):** `TRN-OFFLINE-CATCHUP-LOOP`, `MSG-BROADCAST-RELAY`.

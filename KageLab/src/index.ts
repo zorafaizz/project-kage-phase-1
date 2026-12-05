@@ -12,3 +12,7 @@ export * from './registry/features.js';
 export * from './runtime/stager.js';
 export * from './scenarios/catalog.js';
 export * from './storage/db.js';
+export * from './web/auth.js';
+export * from './web/pairing-service.js';
+export * from './web/qr-svg.js';
+export * from './web/server.js';

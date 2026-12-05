@@ -1,0 +1,8 @@
+name = "kagelab-control-center"
+main = "src/worker.ts"
+compatibility_date = "2025-12-01"
+workers_dev = false
+
+routes = [
+  { pattern = "kgwa.itsfaiz.my.id", custom_domain = true }
+]

@@ -13,6 +13,8 @@ import { PolicyEngine } from '../policy/engine.js';
 import { seedFeaturesFromPhase0Registry } from '../registry/features.js';
 import { seedScenarios } from '../scenarios/catalog.js';
 import { KageLabDb } from '../storage/db.js';
+import { WebAuthManager } from '../web/auth.js';
+import { KageLabWebServer } from '../web/server.js';
 
 export const EXIT_OK = 0;
 export const EXIT_INVALID_INPUT = 2;
@@ -825,6 +827,96 @@ export async function runCli(argv: string[]): Promise<number> {
       } finally {
         ctx.db.close();
       }
+    });
+
+  const webCmd = program.command('web').description('Authenticated Neobrutalism Control Center web UI & SSE server');
+  webCmd
+    .command('init-auth')
+    .description('Initialize salted owner passphrase and optional Cloudflare Worker origin secret')
+    .option('--password <pass>', 'Owner passphrase (min 12 chars; auto-generated if omitted)')
+    .option('--origin-secret <secret>', 'Explicit X-Kage-Origin-Secret shared token')
+    .option('--generate-origin-secret', 'Generate a random 32-byte X-Kage-Origin-Secret token')
+    .action((opts) => {
+      const ctx = bootstrap(program.opts());
+      try {
+        const auth = new WebAuthManager(ctx.stateDir);
+        const created = auth.initAuth({
+          password: opts.password ? String(opts.password) : undefined,
+          originSecret: opts.originSecret ? String(opts.originSecret) : undefined,
+          generateOriginSecret: Boolean(opts.generateOriginSecret)
+        });
+        process.stdout.write(
+          `${JSON.stringify(
+            {
+              initialized: true,
+              authPath: created.authPath,
+              password: created.password,
+              originSecret: created.originSecret,
+              createdAt: created.createdAt,
+              warning: 'Store password/originSecret securely; neither is stored in plaintext.'
+            },
+            null,
+            2
+          )}\n`
+        );
+      } catch (err) {
+        process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
+        exitCode = EXIT_INVALID_INPUT;
+      } finally {
+        ctx.db.close();
+      }
+    });
+
+  webCmd
+    .command('start')
+    .description('Start authenticated Neobrutalism web server (default 127.0.0.1:3847)')
+    .option('--host <host>', 'Bind address', '127.0.0.1')
+    .option('--port <port>', 'Port number', '3847')
+    .option('--require-origin-secret', 'Require X-Kage-Origin-Secret header (for Cloudflare Worker origin)')
+    .action(async (opts) => {
+      const stateDir = resolveStateDir(program.opts().stateDir);
+      const dbPath = resolveDbPath(program.opts().db, stateDir);
+      const auth = new WebAuthManager(stateDir);
+      if (!auth.isInitialized()) {
+        process.stderr.write('Refused: run `kagelab web init-auth` first before starting web server.\n');
+        exitCode = EXIT_POLICY_DENIED;
+        return;
+      }
+      const port = Number(opts.port);
+      if (!Number.isInteger(port) || port < 0 || port > 65535) {
+        process.stderr.write(`Invalid port: ${String(opts.port)}\n`);
+        exitCode = EXIT_INVALID_INPUT;
+        return;
+      }
+      const web = new KageLabWebServer({
+        stateDir,
+        dbPath,
+        host: String(opts.host),
+        port,
+        requireOriginSecret: Boolean(opts.requireOriginSecret)
+      });
+      const info = await web.start();
+      process.stdout.write(
+        `${JSON.stringify(
+          {
+            started: true,
+            url: info.url,
+            host: info.host,
+            port: info.port,
+            requireOriginSecret: Boolean(opts.requireOriginSecret)
+          },
+          null,
+          2
+        )}\n`
+      );
+      await new Promise<void>((resolve) => {
+        const shutdown = async () => {
+          await web.stop();
+          resolve();
+        };
+        process.once('SIGINT', () => void shutdown());
+        process.once('SIGTERM', () => void shutdown());
+      });
     });
 
   await program.parseAsync(argv);
